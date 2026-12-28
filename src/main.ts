@@ -48,6 +48,7 @@ const state: {
   settings: AppSettings;
   trafficScope: TrafficScope;
   settingsOpen: boolean;
+  isDraggingOpacity: boolean;
   proxyDownHistory: number[];
   directDownHistory: number[];
 } = {
@@ -80,11 +81,17 @@ const state: {
   },
   trafficScope: "today",
   settingsOpen: false,
+  isDraggingOpacity: false,
   proxyDownHistory: Array(MAX_HISTORY).fill(0),
   directDownHistory: Array(MAX_HISTORY).fill(0),
 };
 
 const appRoot = document.getElementById("app")!;
+
+/** Tracks the structural layout signature so telemetry ticks patch in place without destroying focus. */
+let renderedStructureKey = "";
+let lastSizeKey = "";
+let resizeRaf = 0;
 
 function escapeHtml(text: string): string {
   return text
@@ -98,22 +105,18 @@ function getTargetWindowWidth(): number {
   return state.settings.compactMode ? 356 : 336;
 }
 
-let lastSizeKey = "";
-let resizeRaf = 0;
-function syncWindowSize(): void {
+function syncWindowSize(force = false): void {
   if (resizeRaf) cancelAnimationFrame(resizeRaf);
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
     const shell = appRoot.querySelector<HTMLElement>(".shell");
     if (!shell) return;
     const w = getTargetWindowWidth();
-    // Measure natural rendered height (card + 6px top/bottom shadow padding)
-    // so fonts, DPI scaling, language, notice wrapping, and settings never clip.
     const measuredH = Math.ceil(shell.getBoundingClientRect().height);
     const minH = state.settings.compactMode ? 52 : 240;
     const h = Math.max(measuredH, minH);
     const key = `${w}x${h}`;
-    if (key === lastSizeKey) return;
+    if (!force && key === lastSizeKey) return;
     lastSizeKey = key;
     void invoke("set_widget_size", { width: w, height: h }).catch(() => {
       // Ignored outside Tauri runtime
@@ -121,18 +124,35 @@ function syncWindowSize(): void {
   });
 }
 
-async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
+function normalizeSettingsInvariant(settings: AppSettings): void {
+  // Single source of truth: the settings drawer cannot remain open in compact mode.
+  if (settings.compactMode) {
+    state.settingsOpen = false;
+  }
+}
+
+async function applySettingsPatch(
+  patch: Partial<AppSettings>,
+  skipFullRender = false
+): Promise<void> {
   const next: AppSettings = { ...state.settings, ...patch };
   state.settings = next;
-  render();
+  normalizeSettingsInvariant(next);
+  if (!skipFullRender) {
+    render(true);
+  }
   try {
-    state.settings = await invoke<AppSettings>("update_settings", {
+    const saved = await invoke<AppSettings>("update_settings", {
       newSettings: next,
     });
+    state.settings = saved;
+    normalizeSettingsInvariant(saved);
   } catch {
     // Keep local UI responsive
   }
-  render();
+  if (!skipFullRender && !state.isDraggingOpacity) {
+    render(false);
+  }
 }
 
 async function pickDataDir(): Promise<void> {
@@ -162,17 +182,45 @@ function activeBreakdown(): TrafficBreakdown {
   }
 }
 
-function renderStatusDot(): string {
-  if (state.snapshot.state === "connected") {
-    return `<span class="status-dot-wrap" title="Connected"><span class="status-ping"></span><span class="status-dot connected"></span></span>`;
-  }
+function logoHaloStateClass(): string {
+  if (state.snapshot.state === "connected") return "connected";
   if (
     state.snapshot.state === "error" ||
     state.snapshot.state === "data_dir_not_found"
   ) {
-    return `<span class="status-dot-wrap"><span class="status-dot error"></span></span>`;
+    return "error";
   }
-  return `<span class="status-dot-wrap"><span class="status-dot"></span></span>`;
+  return "";
+}
+
+function logoHaloTooltip(): string {
+  const t = getMessages(state.settings.language);
+  if (state.snapshot.state === "connected") {
+    return state.settings.language === "zh" ? "已连接" : "Connected";
+  }
+  return t.statusMsg(state.snapshot.messageCode, state.snapshot.messageDetail);
+}
+
+function computeStructureKey(): string {
+  const { snapshot, settings, settingsOpen, trafficScope } = state;
+  const noticeKind =
+    snapshot.state === "connected"
+      ? "none"
+      : snapshot.state === "data_dir_not_found"
+        ? "dir"
+        : "retry";
+  return [
+    settings.compactMode ? "compact" : "expanded",
+    settingsOpen ? "cfg1" : "cfg0",
+    settings.language,
+    settings.theme,
+    settings.alwaysOnTop ? "top1" : "top0",
+    settings.locked ? "lock1" : "lock0",
+    settings.v2raynDataDir ? "customDir" : "autoDir",
+    snapshot.directSupported ? "dir1" : "dir0",
+    noticeKind,
+    trafficScope,
+  ].join("|");
 }
 
 function renderCompact(): string {
@@ -185,16 +233,15 @@ function renderCompact(): string {
   return `
     <div class="compact-capsule" data-drag-region>
       <div class="compact-left" data-drag-region>
-        ${renderStatusDot()}
-        <span class="logo-badge" data-drag-region>${VS_LOGO_SVG}</span>
-        <span class="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
+        <span class="logo-badge ${logoHaloStateClass()}" id="logo-halo" title="${escapeHtml(logoHaloTooltip())}" data-drag-region>${VS_LOGO_SVG}</span>
+        <span class="node-name" id="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
       </div>
       <span class="compact-divider" data-drag-region></span>
       <div class="compact-speeds" data-drag-region>
-        <span class="compact-ch proxy" title="${t.proxyChannel}" data-drag-region>↓${pDown}</span>
+        <span class="compact-ch proxy" id="compact-proxy" title="${t.proxyChannel}" data-drag-region>↓${pDown}</span>
         ${
           snapshot.directSupported
-            ? `<span class="compact-ch direct" title="${t.directChannel}" data-drag-region>↓${dDown}</span>`
+            ? `<span class="compact-ch direct" id="compact-direct" title="${t.directChannel}" data-drag-region>↓${dDown}</span>`
             : ""
         }
       </div>
@@ -254,8 +301,8 @@ function renderExpanded(): string {
   const noticeHtml =
     snapshot.state !== "connected"
       ? `
-        <div class="notice-banner ${snapshot.state === "error" || snapshot.state === "data_dir_not_found" ? "error" : ""}">
-          <span>${escapeHtml(statusMessage)}</span>
+        <div class="notice-banner ${snapshot.state === "error" || snapshot.state === "data_dir_not_found" ? "error" : ""}" id="notice-banner">
+          <span id="notice-text">${escapeHtml(statusMessage)}</span>
           ${
             snapshot.state === "data_dir_not_found"
               ? `<button class="notice-link" data-action="pick-dir">${t.selectDir}</button>`
@@ -278,7 +325,7 @@ function renderExpanded(): string {
         <div class="setting-row">
           <span class="setting-label">${t.dataDir}</span>
           <div class="pill-btn-group">
-            <span class="dir-value" title="${escapeHtml(snapshot.dataDir || t.autoDetect)}">${escapeHtml(snapshot.dataDir || t.autoDetect)}</span>
+            <span class="dir-value" id="dir-value" title="${escapeHtml(snapshot.dataDir || t.autoDetect)}">${escapeHtml(snapshot.dataDir || t.autoDetect)}</span>
             <button class="mini-btn" data-action="pick-dir">${t.browse}</button>
             ${
               settings.v2raynDataDir
@@ -288,9 +335,10 @@ function renderExpanded(): string {
           </div>
         </div>
         <div class="setting-row">
-          <span class="setting-label">${t.opacity} ${Math.round(settings.opacity * 100)}%</span>
+          <span class="setting-label" id="opacity-label">${t.opacity} ${Math.round(settings.opacity * 100)}%</span>
           <input
             class="opacity-slider"
+            id="opacity-slider"
             type="range"
             min="60"
             max="100"
@@ -313,10 +361,9 @@ function renderExpanded(): string {
   return `
     <div class="header" data-drag-region>
       <div class="node-wrap" data-drag-region>
-        ${renderStatusDot()}
-        <span class="logo-badge" data-drag-region>${VS_LOGO_SVG}</span>
-        <span class="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
-        ${proto ? `<span class="proto-badge" data-drag-region>${escapeHtml(proto)}</span>` : ""}
+        <span class="logo-badge ${logoHaloStateClass()}" id="logo-halo" title="${escapeHtml(logoHaloTooltip())}" data-drag-region>${VS_LOGO_SVG}</span>
+        <span class="node-name" id="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
+        <span class="proto-badge" id="proto-badge" ${proto ? "" : 'style="display:none"'} data-drag-region>${escapeHtml(proto)}</span>
       </div>
       <div class="actions">
         <button class="icon-btn ${settings.alwaysOnTop ? "active" : ""}" data-action="toggle-top" title="${t.pinTop}" aria-label="${t.pinTop}">
@@ -358,16 +405,16 @@ function renderExpanded(): string {
               <span class="channel-bar proxy"></span>
               ${t.proxyChannel}
             </span>
-            ${coreLabel ? `<span class="channel-meta" data-drag-region>${escapeHtml(coreLabel)}</span>` : ""}
+            <span class="channel-meta" id="proxy-core" data-drag-region>${escapeHtml(coreLabel)}</span>
           </div>
           <div class="speed-lines" data-drag-region>
             <div class="speed-line primary" data-drag-region>
               <span class="arrow-down">↓</span>
-              <span class="speed-val">${formatSpeed(snapshot.speed.proxyDownBps)}</span>
+              <span class="speed-val" id="speed-proxy-down">${formatSpeed(snapshot.speed.proxyDownBps)}</span>
             </div>
             <div class="speed-line secondary" data-drag-region>
               <span class="arrow-up">↑</span>
-              <span class="speed-val">${formatSpeed(snapshot.speed.proxyUpBps)}</span>
+              <span class="speed-val" id="speed-proxy-up">${formatSpeed(snapshot.speed.proxyUpBps)}</span>
             </div>
           </div>
         </div>
@@ -386,11 +433,11 @@ function renderExpanded(): string {
                 <div class="speed-lines" data-drag-region>
                   <div class="speed-line primary" data-drag-region>
                     <span class="arrow-down direct">↓</span>
-                    <span class="speed-val">${formatSpeed(snapshot.speed.directDownBps)}</span>
+                    <span class="speed-val" id="speed-direct-down">${formatSpeed(snapshot.speed.directDownBps)}</span>
                   </div>
                   <div class="speed-line secondary" data-drag-region>
                     <span class="arrow-up">↑</span>
-                    <span class="speed-val">${formatSpeed(snapshot.speed.directUpBps)}</span>
+                    <span class="speed-val" id="speed-direct-up">${formatSpeed(snapshot.speed.directUpBps)}</span>
                   </div>
                 </div>
               `
@@ -417,11 +464,11 @@ function renderExpanded(): string {
             </defs>
             <line x1="0" y1="12" x2="296" y2="12" stroke="var(--grid-line)" stroke-dasharray="2 3" stroke-width="1" />
             <line x1="0" y1="28" x2="296" y2="28" stroke="var(--grid-line)" stroke-dasharray="2 3" stroke-width="1" />
-            <path d="${proxySpark.area}" fill="url(#gradProxy)" />
-            <path d="${proxySpark.line}" fill="none" stroke="var(--accent-proxy)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" />
+            <path id="spark-proxy-area" d="${proxySpark.area}" fill="url(#gradProxy)" />
+            <path id="spark-proxy-line" d="${proxySpark.line}" fill="none" stroke="var(--accent-proxy)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" />
             ${
               snapshot.directSupported
-                ? `<path d="${directSpark.line}" fill="none" stroke="var(--accent-direct)" stroke-width="1.4" stroke-opacity="0.92" stroke-linejoin="round" stroke-linecap="round" />`
+                ? `<path id="spark-direct-line" d="${directSpark.line}" fill="none" stroke="var(--accent-direct)" stroke-width="1.4" stroke-opacity="0.92" stroke-linejoin="round" stroke-linecap="round" />`
                 : ""
             }
           </svg>
@@ -441,18 +488,18 @@ function renderExpanded(): string {
         <div class="traffic-table" data-drag-region>
           <div class="traffic-row" data-drag-region>
             <span class="traffic-ch"><span class="ch-dot proxy"></span>${t.proxyChannel}</span>
-            <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.proxy.downBytes)}</strong></span>
-            <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.proxy.upBytes)}</strong></span>
-            <span class="traffic-sum">${formatBytes(proxySum)}</span>
+            <span class="traffic-cell"><span class="arrow-down">↓</span><strong id="t-proxy-down">${formatBytes(breakdown.proxy.downBytes)}</strong></span>
+            <span class="traffic-cell"><span class="arrow-up">↑</span><strong id="t-proxy-up">${formatBytes(breakdown.proxy.upBytes)}</strong></span>
+            <span class="traffic-sum" id="t-proxy-sum">${formatBytes(proxySum)}</span>
           </div>
           <div class="traffic-row" data-drag-region>
             <span class="traffic-ch"><span class="ch-dot direct"></span>${t.directChannel}</span>
             ${
               snapshot.directSupported
                 ? `
-                  <span class="traffic-cell"><span class="arrow-down direct">↓</span><strong>${formatBytes(breakdown.direct.downBytes)}</strong></span>
-                  <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.direct.upBytes)}</strong></span>
-                  <span class="traffic-sum">${formatBytes(directSum)}</span>
+                  <span class="traffic-cell"><span class="arrow-down direct">↓</span><strong id="t-direct-down">${formatBytes(breakdown.direct.downBytes)}</strong></span>
+                  <span class="traffic-cell"><span class="arrow-up">↑</span><strong id="t-direct-up">${formatBytes(breakdown.direct.upBytes)}</strong></span>
+                  <span class="traffic-sum" id="t-direct-sum">${formatBytes(directSum)}</span>
                 `
                 : `
                   <span class="traffic-cell">-</span>
@@ -463,9 +510,9 @@ function renderExpanded(): string {
           </div>
           <div class="traffic-row total" data-drag-region>
             <span class="traffic-ch"><span class="ch-dot total"></span>${t.totalChannel}</span>
-            <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.total.downBytes)}</strong></span>
-            <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.total.upBytes)}</strong></span>
-            <span class="traffic-sum">${formatBytes(totalSum)}</span>
+            <span class="traffic-cell"><span class="arrow-down">↓</span><strong id="t-total-down">${formatBytes(breakdown.total.downBytes)}</strong></span>
+            <span class="traffic-cell"><span class="arrow-up">↑</span><strong id="t-total-up">${formatBytes(breakdown.total.upBytes)}</strong></span>
+            <span class="traffic-sum" id="t-total-sum">${formatBytes(totalSum)}</span>
           </div>
         </div>
       </div>
@@ -475,9 +522,110 @@ function renderExpanded(): string {
   `;
 }
 
-function render(): void {
+function setText(id: string, value: string): void {
+  const el = document.getElementById(id);
+  if (el && el.textContent !== value) {
+    el.textContent = value;
+  }
+}
+
+/** Patch live metrics in place so sliders, buttons, and hover states never lose focus. */
+function patchTelemetryInPlace(): void {
+  const { snapshot, settings } = state;
+  const t = getMessages(settings.language);
+
+  const halo = document.getElementById("logo-halo");
+  if (halo) {
+    halo.className = `logo-badge ${logoHaloStateClass()}`;
+    halo.title = logoHaloTooltip();
+  }
+
+  const nodeEl = document.getElementById("node-name");
+  const nodeName = snapshot.node?.remarks || (settings.compactMode ? t.noNodeConnected : t.waitingNode);
+  if (nodeEl) {
+    if (nodeEl.textContent !== nodeName) nodeEl.textContent = nodeName;
+    nodeEl.title = nodeName;
+  }
+
+  if (settings.compactMode) {
+    setText("compact-proxy", `↓${formatCompactSpeed(snapshot.speed.proxyDownBps)}`);
+    if (snapshot.directSupported) {
+      setText("compact-direct", `↓${formatCompactSpeed(snapshot.speed.directDownBps)}`);
+    }
+    return;
+  }
+
+  const protoEl = document.getElementById("proto-badge");
+  const proto = snapshot.node?.protocol || "";
+  if (protoEl) {
+    protoEl.textContent = proto;
+    protoEl.style.display = proto ? "" : "none";
+  }
+
+  setText("proxy-core", snapshot.node?.coreType || "");
+  setText("speed-proxy-down", formatSpeed(snapshot.speed.proxyDownBps));
+  setText("speed-proxy-up", formatSpeed(snapshot.speed.proxyUpBps));
+  if (snapshot.directSupported) {
+    setText("speed-direct-down", formatSpeed(snapshot.speed.directDownBps));
+    setText("speed-direct-up", formatSpeed(snapshot.speed.directUpBps));
+  }
+
+  const sharedPeak = Math.max(
+    ...state.proxyDownHistory,
+    ...state.directDownHistory,
+    1024
+  );
+  const proxySpark = buildSparklinePath(state.proxyDownHistory, 296, 44, sharedPeak, 3);
+  const directSpark = buildSparklinePath(state.directDownHistory, 296, 44, sharedPeak, 3);
+  document.getElementById("spark-proxy-area")?.setAttribute("d", proxySpark.area);
+  document.getElementById("spark-proxy-line")?.setAttribute("d", proxySpark.line);
+  document.getElementById("spark-direct-line")?.setAttribute("d", directSpark.line);
+
+  const breakdown = activeBreakdown();
+  setText("t-proxy-down", formatBytes(breakdown.proxy.downBytes));
+  setText("t-proxy-up", formatBytes(breakdown.proxy.upBytes));
+  setText("t-proxy-sum", formatBytes(breakdown.proxy.downBytes + breakdown.proxy.upBytes));
+  if (snapshot.directSupported) {
+    setText("t-direct-down", formatBytes(breakdown.direct.downBytes));
+    setText("t-direct-up", formatBytes(breakdown.direct.upBytes));
+    setText("t-direct-sum", formatBytes(breakdown.direct.downBytes + breakdown.direct.upBytes));
+  }
+  setText("t-total-down", formatBytes(breakdown.total.downBytes));
+  setText("t-total-up", formatBytes(breakdown.total.upBytes));
+  setText("t-total-sum", formatBytes(breakdown.total.downBytes + breakdown.total.upBytes));
+
+  const noticeText = document.getElementById("notice-text");
+  if (noticeText) {
+    const nextMsg = t.statusMsg(snapshot.messageCode, snapshot.messageDetail);
+    if (noticeText.textContent !== nextMsg) {
+      noticeText.textContent = nextMsg;
+      // Re-measure height in case a notice wrapped between 1 and 2 lines.
+      syncWindowSize(false);
+    }
+  }
+
+  const dirEl = document.getElementById("dir-value");
+  if (dirEl) {
+    const label = snapshot.dataDir || t.autoDetect;
+    if (dirEl.textContent !== label) {
+      dirEl.textContent = label;
+      dirEl.title = label;
+    }
+  }
+}
+
+function render(forceRebuild = false): void {
   document.documentElement.dataset.theme = state.settings.theme;
   document.documentElement.lang = state.settings.language === "zh" ? "zh-CN" : "en";
+
+  const nextKey = computeStructureKey();
+  // Never tear down the DOM while the user is actively dragging the opacity slider.
+  if (!forceRebuild && (state.isDraggingOpacity || nextKey === renderedStructureKey)) {
+    patchTelemetryInPlace();
+    return;
+  }
+
+  renderedStructureKey = nextKey;
   const draggableClass = state.settings.locked ? "" : "draggable";
   const compactClass = state.settings.compactMode ? "compact" : "";
 
@@ -489,7 +637,7 @@ function render(): void {
     </div>
   `;
 
-  syncWindowSize();
+  syncWindowSize(true);
 }
 
 function pushSnapshot(snap: WidgetSnapshot): void {
@@ -498,8 +646,29 @@ function pushSnapshot(snap: WidgetSnapshot): void {
   state.directDownHistory.push(snap.speed.directDownBps);
   if (state.proxyDownHistory.length > MAX_HISTORY) state.proxyDownHistory.shift();
   if (state.directDownHistory.length > MAX_HISTORY) state.directDownHistory.shift();
-  render();
+  render(false);
 }
+
+appRoot.addEventListener("pointerdown", (e) => {
+  const target = e.target as HTMLElement | null;
+  if (target?.dataset.action === "opacity") {
+    state.isDraggingOpacity = true;
+  }
+});
+
+window.addEventListener("pointerup", () => {
+  if (state.isDraggingOpacity) {
+    state.isDraggingOpacity = false;
+    render(false);
+  }
+});
+
+window.addEventListener("pointercancel", () => {
+  if (state.isDraggingOpacity) {
+    state.isDraggingOpacity = false;
+    render(false);
+  }
+});
 
 appRoot.addEventListener("mousedown", (e) => {
   if (e.button !== 0 || state.settings.locked) return;
@@ -529,7 +698,7 @@ appRoot.addEventListener("click", (e) => {
     const scope = scopeBtn.dataset.scope as TrafficScope;
     if (scope === "today" || scope === "total" || scope === "session") {
       state.trafficScope = scope;
-      render();
+      render(false);
     }
     return;
   }
@@ -544,13 +713,22 @@ appRoot.addEventListener("click", (e) => {
     case "toggle-lock":
       void applySettingsPatch({ locked: !state.settings.locked });
       break;
-    case "toggle-compact":
+    case "toggle-compact": {
+      const nextCompact = !state.settings.compactMode;
+      // Always collapse the settings drawer when switching compact <-> expanded.
       state.settingsOpen = false;
-      void applySettingsPatch({ compactMode: !state.settings.compactMode });
+      void applySettingsPatch({ compactMode: nextCompact });
       break;
+    }
     case "toggle-settings":
-      state.settingsOpen = !state.settingsOpen;
-      render();
+      if (state.settings.compactMode) {
+        // Guard: expanding settings from compact mode shouldn't leave inconsistent state.
+        state.settingsOpen = true;
+        void applySettingsPatch({ compactMode: false });
+      } else {
+        state.settingsOpen = !state.settingsOpen;
+        render(false);
+      }
       break;
     case "toggle-theme":
       void applySettingsPatch({
@@ -583,6 +761,8 @@ appRoot.addEventListener("input", (e) => {
       state.settings.opacity = Math.min(Math.max(val, 0.55), 1);
       const card = appRoot.querySelector<HTMLElement>(".card");
       if (card) card.style.opacity = state.settings.opacity.toFixed(2);
+      const t = getMessages(state.settings.language);
+      setText("opacity-label", `${t.opacity} ${Math.round(state.settings.opacity * 100)}%`);
     }
   }
 });
@@ -592,30 +772,42 @@ appRoot.addEventListener("change", (e) => {
   if (target?.dataset.action === "opacity") {
     const val = Number(target.value) / 100;
     if (Number.isFinite(val)) {
-      void applySettingsPatch({ opacity: Math.min(Math.max(val, 0.55), 1) });
+      state.isDraggingOpacity = false;
+      void applySettingsPatch(
+        { opacity: Math.min(Math.max(val, 0.55), 1) },
+        true
+      );
     }
   }
 });
 
 async function bootstrap(): Promise<void> {
-  render();
+  render(true);
   try {
     const [settings, snapshot] = await Promise.all([
       invoke<AppSettings>("get_settings"),
       invoke<WidgetSnapshot>("get_snapshot"),
     ]);
     state.settings = settings;
+    normalizeSettingsInvariant(settings);
     pushSnapshot(snapshot);
 
     await listen<WidgetSnapshot>("telemetry://snapshot", (event) => {
       pushSnapshot(event.payload);
     });
     await listen<AppSettings>("settings://changed", (event) => {
-      state.settings = event.payload;
-      render();
+      const next = event.payload;
+      const modeChanged = next.compactMode !== state.settings.compactMode;
+      state.settings = next;
+      normalizeSettingsInvariant(next);
+      if (state.isDraggingOpacity) {
+        // Defer structural rebuild while slider drag is active.
+        return;
+      }
+      render(modeChanged);
     });
   } catch {
-    render();
+    render(true);
   }
 }
 
