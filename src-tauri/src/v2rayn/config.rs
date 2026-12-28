@@ -50,7 +50,7 @@ fn get_ci<'a>(val: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 pub fn parse_gui_config(raw: &str) -> Result<GuiConfigSummary, String> {
-    let val: Value = serde_json::from_str(raw).map_err(|e| format!("解析 guiNConfig.json 失败: {e}"))?;
+    let val: Value = serde_json::from_str(raw).map_err(|e| format!("Failed to parse guiNConfig.json: {e}"))?;
 
     let index_id = get_ci(&val, "IndexId")
         .and_then(|v| v.as_str())
@@ -102,7 +102,7 @@ pub fn parse_gui_config(raw: &str) -> Result<GuiConfigSummary, String> {
 pub fn read_gui_config(data_dir: &Path) -> Result<GuiConfigSummary, String> {
     let path = data_dir.join("guiConfigs").join("guiNConfig.json");
     let raw = fs::read_to_string(&path)
-        .map_err(|e| format!("无法读取 {}: {e}", path.display()))?;
+        .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
     parse_gui_config(&raw)
 }
 

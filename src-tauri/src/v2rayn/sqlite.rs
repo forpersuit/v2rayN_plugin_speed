@@ -85,36 +85,36 @@ fn load_sqlite_api() -> Result<&'static SqliteApi, String> {
                 Ok(lib) => {
                     let open_v2: SqliteOpenV2 = *lib
                         .get(b"sqlite3_open_v2\0")
-                        .map_err(|e| format!("加载 sqlite3_open_v2 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_open_v2: {e}"))?;
                     let busy_timeout: SqliteBusyTimeout = *lib
                         .get(b"sqlite3_busy_timeout\0")
-                        .map_err(|e| format!("加载 sqlite3_busy_timeout 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_busy_timeout: {e}"))?;
                     let prepare_v2: SqlitePrepareV2 = *lib
                         .get(b"sqlite3_prepare_v2\0")
-                        .map_err(|e| format!("加载 sqlite3_prepare_v2 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_prepare_v2: {e}"))?;
                     let bind_text: SqliteBindText = *lib
                         .get(b"sqlite3_bind_text\0")
-                        .map_err(|e| format!("加载 sqlite3_bind_text 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_bind_text: {e}"))?;
                     let step: SqliteStep = *lib
                         .get(b"sqlite3_step\0")
-                        .map_err(|e| format!("加载 sqlite3_step 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_step: {e}"))?;
                     let column_type: SqliteColumnType = *lib
                         .get(b"sqlite3_column_type\0")
-                        .map_err(|e| format!("加载 sqlite3_column_type 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_column_type: {e}"))?;
                     let column_text: SqliteColumnText = *lib
                         .get(b"sqlite3_column_text\0")
-                        .map_err(|e| format!("加载 sqlite3_column_text 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_column_text: {e}"))?;
                     let column_int64: SqliteColumnInt64 = *lib
                         .get(b"sqlite3_column_int64\0")
-                        .map_err(|e| format!("加载 sqlite3_column_int64 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_column_int64: {e}"))?;
                     let finalize: SqliteFinalize = *lib
                         .get(b"sqlite3_finalize\0")
-                        .map_err(|e| format!("加载 sqlite3_finalize 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to load sqlite3_finalize: {e}"))?;
                     let close_v2: SqliteCloseV2 = match lib.get(b"sqlite3_close_v2\0") {
                         Ok(sym) => *sym,
                         Err(_) => *lib
                             .get(b"sqlite3_close\0")
-                            .map_err(|e| format!("加载 sqlite3_close 失败: {e}"))?,
+                            .map_err(|e| format!("Failed to load sqlite3_close: {e}"))?,
                     };
                     return Ok(SqliteApi {
                         _lib: lib,
@@ -135,7 +135,7 @@ fn load_sqlite_api() -> Result<&'static SqliteApi, String> {
                 }
             }
         }
-        Err(format!("未能加载系统 SQLite 动态库 ({last_err})"))
+        Err(format!("Failed to load system SQLite library ({last_err})"))
     });
 
     result.as_ref().map_err(|e| e.clone())
@@ -219,7 +219,7 @@ pub fn query_node_and_baseline(
 ) -> Result<DbNodeSnapshot, String> {
     let db_path = data_dir.join("guiConfigs").join("guiNDB.db");
     if !db_path.is_file() {
-        return Err(format!("未找到数据库文件: {}", db_path.display()));
+        return Err(format!("Database file not found: {}", db_path.display()));
     }
     query_db_file(&db_path, index_id, today_ticks)
 }
@@ -232,9 +232,9 @@ pub fn query_db_file(
     let api = load_sqlite_api()?;
     let path_str = db_path
         .to_str()
-        .ok_or_else(|| "数据库路径包含无效 UTF-8 字符".to_string())?;
-    let c_path = CString::new(path_str).map_err(|e| format!("路径无效: {e}"))?;
-    let c_index = CString::new(index_id).map_err(|e| format!("IndexId 无效: {e}"))?;
+        .ok_or_else(|| "Database path contains invalid UTF-8".to_string())?;
+    let c_path = CString::new(path_str).map_err(|e| format!("Invalid database path: {e}"))?;
+    let c_index = CString::new(index_id).map_err(|e| format!("Invalid IndexId: {e}"))?;
 
     let mut db: *mut c_void = ptr::null_mut();
     let rc = unsafe {
@@ -249,7 +249,7 @@ pub fn query_db_file(
         if !db.is_null() {
             unsafe { (api.close_v2)(db) };
         }
-        return Err(format!("只读打开 guiNDB.db 失败 (rc={rc})"));
+        return Err(format!("Failed to open guiNDB.db read-only (rc={rc})"));
     }
 
     struct DbGuard<'a> {
@@ -370,7 +370,7 @@ mod tests {
         let sql = format!(
             "CREATE TABLE ProfileItem (IndexId TEXT PRIMARY KEY, ConfigType INTEGER, CoreType INTEGER, Remarks TEXT, Address TEXT, Port INTEGER);
              CREATE TABLE ServerStatItem (IndexId TEXT PRIMARY KEY, TotalUp INTEGER, TotalDown INTEGER, TodayUp INTEGER, TodayDown INTEGER, DateNow INTEGER);
-             INSERT INTO ProfileItem VALUES ('n1', 5, 2, 'HK-01 专线', 'hk.example.com', 443);
+             INSERT INTO ProfileItem VALUES ('n1', 5, 2, 'HK-01 IEPL', 'hk.example.com', 443);
              INSERT INTO ServerStatItem VALUES ('n1', 100, 500, 10, 50, {today_ticks});
              INSERT INTO ProfileItem VALUES ('n2', 7, 24, 'JP-Hy2', 'jp.example.com', 8443);
              INSERT INTO ServerStatItem VALUES ('n2', 200, 800, 30, 90, {yesterday_ticks});"
@@ -390,7 +390,7 @@ mod tests {
         // Same day: TodayUp/TodayDown preserved and scaled from KB to Bytes
         let snap1 = query_db_file(&db_path, "n1", today_ticks).unwrap();
         let node1 = snap1.node.expect("node n1 found");
-        assert_eq!(node1.remarks, "HK-01 专线");
+        assert_eq!(node1.remarks, "HK-01 IEPL");
         assert_eq!(node1.protocol, "VLESS");
         assert_eq!(node1.core_type, "Xray");
         assert_eq!(snap1.baseline.today_up_bytes, 10 * 1024);

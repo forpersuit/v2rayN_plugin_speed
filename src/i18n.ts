@@ -7,6 +7,8 @@ export interface Messages {
   directChannel: string;
   totalChannel: string;
   directUnavailable: string;
+  trafficTitle: string;
+  throughputTitle: string;
   scopeToday: string;
   scopeTotal: string;
   scopeSession: string;
@@ -40,6 +42,8 @@ const EN: Messages = {
   directChannel: "Direct",
   totalChannel: "Total",
   directUnavailable: "N/A",
+  trafficTitle: "Traffic",
+  throughputTitle: "Throughput · 30s",
   scopeToday: "Today",
   scopeTotal: "Total",
   scopeSession: "Session",
@@ -96,6 +100,8 @@ const ZH: Messages = {
   directChannel: "直连",
   totalChannel: "总计",
   directUnavailable: "不支持",
+  trafficTitle: "流量统计",
+  throughputTitle: "实时吞吐 · 30s",
   scopeToday: "今日",
   scopeTotal: "累计",
   scopeSession: "会话",

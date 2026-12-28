@@ -45,3 +45,6 @@ description: Cross-compile Tauri v2 desktop apps from Linux/WSL2 to Windows x86_
      allowBuilds:
        esbuild: true
      ```
+5. **Stale Windows icon (`resource.lib`) after replacing `icons/icon.ico`**:
+   - Cargo does not always re-run `tauri_build::build()` when only icon files change, leaving the previous `resource.lib` linked into the `.exe`.
+   - Fix: explicitly emit `println!("cargo:rerun-if-changed=icons/icon.ico");` (and the other icon paths) in `src-tauri/build.rs`.

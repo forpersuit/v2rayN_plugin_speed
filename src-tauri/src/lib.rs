@@ -308,8 +308,8 @@ fn position_window_initially(win: &tauri::WebviewWindow, cfg: &AppSettings) {
     if let Ok(Some(monitor)) = win.current_monitor() {
         let work_size = monitor.size();
         let scale = monitor.scale_factor();
-        let w = (316.0 * scale) as i32;
-        let h = (256.0 * scale) as i32;
+        let w = (336.0 * scale) as i32;
+        let h = (308.0 * scale) as i32;
         let margin_x = (24.0 * scale) as i32;
         let margin_y = (72.0 * scale) as i32;
         let x = (work_size.width as i32 - w - margin_x).max(0);

@@ -10,13 +10,32 @@ import {
   buildSparklinePath,
   formatBytes,
   formatCompactSpeed,
-  formatSpeedParts,
+  formatSpeed,
 } from "./format";
 import { type Language, getMessages } from "./i18n";
 
 type TrafficScope = "today" | "total" | "session";
 
-const MAX_HISTORY = 28;
+const MAX_HISTORY = 30;
+
+const VS_LOGO_SVG = `
+<svg viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="vsL" x1="20" y1="26" x2="128" y2="234" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="vsR" x1="236" y1="26" x2="120" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 38C11 31 16 26 23 26H56C61 26 65 29 67 34L128 178L140 226C137 233 133 236 128 236C122 236 116 232 113 224L14 38Z" fill="url(#vsL)"/>
+  <path d="M189 34C191 29 195 26 200 26H233C240 26 245 31 242 38L143 224C140 232 134 236 128 236C123 236 118 233 115 227L103 204L128 178L189 34Z" fill="url(#vsR)"/>
+  <g transform="translate(128,72) skewX(-5) scale(0.86) translate(-128,-81)">
+    <path d="M155 46L147 59C142 56 136 54 129 54C120 54 115 57.5 115 62.5C115 67 119 70 130 72.5L138 74.5C152 78 160 85.5 160 98C160 114 146 125 126 125C113 125 103 121 95 114L104 100.5C110 105.5 118 108.5 126.5 108.5C136.5 108.5 142 104.5 142 99.5C142 94.5 137.5 91.5 126.5 89L118.5 87C105.5 83.8 97.5 76.5 97.5 64C97.5 49 111 38 130 38C141 38 149 41 155 46Z" fill="#38BDF8"/>
+  </g>
+</svg>`;
 
 const emptyBreakdown = (): TrafficBreakdown => ({
   proxy: { upBytes: 0, downBytes: 0 },
@@ -77,12 +96,12 @@ function escapeHtml(text: string): string {
 
 function getTargetWindowSize(): [number, number] {
   if (state.settings.compactMode) {
-    return [316, 66];
+    return [356, 52];
   }
   const hasNotice = state.snapshot.state !== "connected";
-  const baseH = hasNotice ? 290 : 254;
-  const extraSettingsH = state.settingsOpen ? 166 : 0;
-  return [316, baseH + extraSettingsH];
+  const baseH = hasNotice ? 344 : 308;
+  const extraSettingsH = state.settingsOpen ? 136 : 0;
+  return [336, baseH + extraSettingsH];
 }
 
 let lastSizeKey = "";
@@ -139,15 +158,17 @@ function activeBreakdown(): TrafficBreakdown {
   }
 }
 
-function statusDotClass(): string {
-  if (state.snapshot.state === "connected") return "status-dot connected";
+function renderStatusDot(): string {
+  if (state.snapshot.state === "connected") {
+    return `<span class="status-dot-wrap" title="Connected"><span class="status-ping"></span><span class="status-dot connected"></span></span>`;
+  }
   if (
     state.snapshot.state === "error" ||
     state.snapshot.state === "data_dir_not_found"
   ) {
-    return "status-dot error";
+    return `<span class="status-dot-wrap"><span class="status-dot error"></span></span>`;
   }
-  return "status-dot";
+  return `<span class="status-dot-wrap"><span class="status-dot"></span></span>`;
 }
 
 function renderCompact(): string {
@@ -155,47 +176,39 @@ function renderCompact(): string {
   const t = getMessages(settings.language);
   const nodeName = snapshot.node?.remarks || t.noNodeConnected;
   const pDown = formatCompactSpeed(snapshot.speed.proxyDownBps);
-  const pUp = formatCompactSpeed(snapshot.speed.proxyUpBps);
   const dDown = formatCompactSpeed(snapshot.speed.directDownBps);
-  const dUp = formatCompactSpeed(snapshot.speed.directUpBps);
 
   return `
-    <div class="compact-stack" data-drag-region>
-      <div class="compact-top" data-drag-region>
-        <div class="node-wrap" data-drag-region>
-          <span class="${statusDotClass()}"></span>
-          <span class="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
-        </div>
-        <div class="actions">
-          <button class="icon-btn" data-action="toggle-compact" title="${t.expandView}" aria-label="${t.expandView}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
-          </button>
-          <button class="icon-btn ${settings.locked ? "active" : ""}" data-action="toggle-lock" title="${settings.locked ? t.unlockPos : t.lockPos}" aria-label="${t.lockPos}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="5" y="11" width="14" height="10" rx="2"></rect>
-              <path d="${settings.locked ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.6-1.7"}"></path>
-            </svg>
-          </button>
-        </div>
+    <div class="compact-capsule" data-drag-region>
+      <div class="compact-left" data-drag-region>
+        ${renderStatusDot()}
+        <span class="logo-badge" data-drag-region>${VS_LOGO_SVG}</span>
+        <span class="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
       </div>
-      <div class="compact-bottom" data-drag-region>
-        <span class="compact-ch" data-drag-region>
-          <span class="ch-dot proxy"></span>
-          <span>${t.proxyChannel}</span>
-          <strong>↓${pDown}</strong>
-          <span>↑${pUp}</span>
-        </span>
-        <span class="compact-ch" data-drag-region>
-          <span class="ch-dot direct"></span>
-          <span>${t.directChannel}</span>
-          ${
-            snapshot.directSupported
-              ? `<strong>↓${dDown}</strong><span>↑${dUp}</span>`
-              : `<span>${t.directUnavailable}</span>`
-          }
-        </span>
+      <span class="compact-divider" data-drag-region></span>
+      <div class="compact-speeds" data-drag-region>
+        <span class="compact-ch proxy" title="${t.proxyChannel}" data-drag-region>↓${pDown}</span>
+        ${
+          snapshot.directSupported
+            ? `<span class="compact-ch direct" title="${t.directChannel}" data-drag-region>↓${dDown}</span>`
+            : ""
+        }
+      </div>
+      <div class="actions">
+        <button class="icon-btn" data-action="toggle-compact" title="${t.expandView}" aria-label="${t.expandView}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+        <button class="icon-btn ${settings.locked ? "active" : ""}" data-action="toggle-lock" title="${settings.locked ? t.unlockPos : t.lockPos}" aria-label="${t.lockPos}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+            <path d="${settings.locked ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.6-1.7"}"></path>
+          </svg>
+        </button>
       </div>
     </div>
   `;
@@ -206,11 +219,7 @@ function renderExpanded(): string {
   const t = getMessages(settings.language);
   const nodeName = snapshot.node?.remarks || t.waitingNode;
   const proto = snapshot.node?.protocol || "";
-
-  const pDown = formatSpeedParts(snapshot.speed.proxyDownBps);
-  const pUp = formatSpeedParts(snapshot.speed.proxyUpBps);
-  const dDown = formatSpeedParts(snapshot.speed.directDownBps);
-  const dUp = formatSpeedParts(snapshot.speed.directUpBps);
+  const coreLabel = snapshot.node?.coreType || "";
 
   const sharedPeak = Math.max(
     ...state.proxyDownHistory,
@@ -219,17 +228,17 @@ function renderExpanded(): string {
   );
   const proxySpark = buildSparklinePath(
     state.proxyDownHistory,
-    284,
-    16,
+    296,
+    44,
     sharedPeak,
-    2
+    3
   );
   const directSpark = buildSparklinePath(
     state.directDownHistory,
-    284,
-    16,
+    296,
+    44,
     sharedPeak,
-    2
+    3
   );
 
   const breakdown = activeBreakdown();
@@ -300,7 +309,8 @@ function renderExpanded(): string {
   return `
     <div class="header" data-drag-region>
       <div class="node-wrap" data-drag-region>
-        <span class="${statusDotClass()}"></span>
+        ${renderStatusDot()}
+        <span class="logo-badge" data-drag-region>${VS_LOGO_SVG}</span>
         <span class="node-name" title="${escapeHtml(nodeName)}" data-drag-region>${escapeHtml(nodeName)}</span>
         ${proto ? `<span class="proto-badge" data-drag-region>${escapeHtml(proto)}</span>` : ""}
       </div>
@@ -317,125 +327,147 @@ function renderExpanded(): string {
             <path d="${settings.locked ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.6-1.7"}"></path>
           </svg>
         </button>
-        <button class="icon-btn" data-action="toggle-compact" title="${t.compactMode}" aria-label="${t.compactMode}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="18 15 12 9 6 15"></polyline>
-          </svg>
-        </button>
         <button class="icon-btn ${settingsOpen ? "active" : ""}" data-action="toggle-settings" title="${t.settings}" aria-label="${t.settings}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
+        <button class="icon-btn" data-action="toggle-compact" title="${t.compactMode}" aria-label="${t.compactMode}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
       </div>
     </div>
 
-    ${noticeHtml}
+    <div class="body" data-drag-region>
+      ${noticeHtml}
 
-    <div class="channels-box" data-drag-region>
-      <div class="channel-row" data-drag-region>
-        <span class="channel-tag" data-drag-region>
-          <span class="channel-bar proxy"></span>
-          ${t.proxyChannel}
-        </span>
-        <div class="channel-speed" data-drag-region>
-          <span class="arrow-down">↓</span>
-          <span class="speed-num">${pDown.num}</span>
-          <span class="speed-unit">${pDown.unit}</span>
+      <div class="speed-grid" data-drag-region>
+        <div class="speed-card" data-drag-region>
+          <div class="speed-card-head" data-drag-region>
+            <span class="channel-tag" data-drag-region>
+              <span class="channel-bar proxy"></span>
+              ${t.proxyChannel}
+            </span>
+            ${coreLabel ? `<span class="channel-meta" data-drag-region>${escapeHtml(coreLabel)}</span>` : ""}
+          </div>
+          <div class="speed-lines" data-drag-region>
+            <div class="speed-line primary" data-drag-region>
+              <span class="arrow-down">↓</span>
+              <span class="speed-val">${formatSpeed(snapshot.speed.proxyDownBps)}</span>
+            </div>
+            <div class="speed-line secondary" data-drag-region>
+              <span class="arrow-up">↑</span>
+              <span class="speed-val">${formatSpeed(snapshot.speed.proxyUpBps)}</span>
+            </div>
+          </div>
         </div>
-        <div class="channel-speed" data-drag-region>
-          <span class="arrow-up">↑</span>
-          <span class="speed-num">${pUp.num}</span>
-          <span class="speed-unit">${pUp.unit}</span>
-        </div>
-      </div>
 
-      <div class="channel-row" data-drag-region>
-        <span class="channel-tag" data-drag-region>
-          <span class="channel-bar direct"></span>
-          ${t.directChannel}
-        </span>
-        ${
-          snapshot.directSupported
-            ? `
-              <div class="channel-speed" data-drag-region>
-                <span class="arrow-down">↓</span>
-                <span class="speed-num">${dDown.num}</span>
-                <span class="speed-unit">${dDown.unit}</span>
-              </div>
-              <div class="channel-speed" data-drag-region>
-                <span class="arrow-up">↑</span>
-                <span class="speed-num">${dUp.num}</span>
-                <span class="speed-unit">${dUp.unit}</span>
-              </div>
-            `
-            : `<span class="speed-na" data-drag-region>${t.directUnavailable} (sing-box)</span>`
-        }
-      </div>
-    </div>
-
-    <div class="spark-wrap" data-drag-region>
-      <svg class="spark-svg" viewBox="0 0 284 16" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="gradProxy" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" />
-          </linearGradient>
-        </defs>
-        <path d="${proxySpark.area}" fill="url(#gradProxy)" />
-        <path d="${proxySpark.line}" fill="none" stroke="var(--accent-proxy)" stroke-width="1.4" stroke-linejoin="round" />
-        ${
-          snapshot.directSupported
-            ? `<path d="${directSpark.line}" fill="none" stroke="var(--accent-direct)" stroke-width="1.2" stroke-opacity="0.9" stroke-linejoin="round" />`
-            : ""
-        }
-      </svg>
-    </div>
-
-    <div class="traffic-section">
-      <div class="traffic-header">
-        <span class="traffic-title" data-drag-region>Traffic</span>
-        <div class="traffic-tabs">
-          <button class="tab-btn ${state.trafficScope === "today" ? "active" : ""}" data-scope="today">${t.scopeToday}</button>
-          <button class="tab-btn ${state.trafficScope === "total" ? "active" : ""}" data-scope="total">${t.scopeTotal}</button>
-          <button class="tab-btn ${state.trafficScope === "session" ? "active" : ""}" data-scope="session">${t.scopeSession}</button>
-        </div>
-      </div>
-
-      <div class="traffic-table" data-drag-region>
-        <div class="traffic-row" data-drag-region>
-          <span class="traffic-ch"><span class="ch-dot proxy"></span>${t.proxyChannel}</span>
-          <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.proxy.downBytes)}</strong></span>
-          <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.proxy.upBytes)}</strong></span>
-          <span class="traffic-sum">${formatBytes(proxySum)}</span>
-        </div>
-        <div class="traffic-row" data-drag-region>
-          <span class="traffic-ch"><span class="ch-dot direct"></span>${t.directChannel}</span>
+        <div class="speed-card" data-drag-region>
+          <div class="speed-card-head" data-drag-region>
+            <span class="channel-tag" data-drag-region>
+              <span class="channel-bar direct"></span>
+              ${t.directChannel}
+            </span>
+            <span class="channel-meta direct" data-drag-region>${snapshot.directSupported ? "LAN" : t.directUnavailable}</span>
+          </div>
           ${
             snapshot.directSupported
               ? `
-                <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.direct.downBytes)}</strong></span>
-                <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.direct.upBytes)}</strong></span>
-                <span class="traffic-sum">${formatBytes(directSum)}</span>
+                <div class="speed-lines" data-drag-region>
+                  <div class="speed-line primary" data-drag-region>
+                    <span class="arrow-down direct">↓</span>
+                    <span class="speed-val">${formatSpeed(snapshot.speed.directDownBps)}</span>
+                  </div>
+                  <div class="speed-line secondary" data-drag-region>
+                    <span class="arrow-up">↑</span>
+                    <span class="speed-val">${formatSpeed(snapshot.speed.directUpBps)}</span>
+                  </div>
+                </div>
               `
-              : `
-                <span class="traffic-cell">-</span>
-                <span class="traffic-cell">-</span>
-                <span class="traffic-sum">${t.directUnavailable}</span>
-              `
+              : `<div class="speed-na" data-drag-region>${t.directUnavailable}</div>`
           }
         </div>
-        <div class="traffic-row total" data-drag-region>
-          <span class="traffic-ch"><span class="ch-dot total"></span>${t.totalChannel}</span>
-          <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.total.downBytes)}</strong></span>
-          <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.total.upBytes)}</strong></span>
-          <span class="traffic-sum">${formatBytes(totalSum)}</span>
+      </div>
+
+      <div class="chart-card" data-drag-region>
+        <div class="chart-head" data-drag-region>
+          <span class="section-label" data-drag-region>${t.throughputTitle}</span>
+          <div class="chart-legend" data-drag-region>
+            <span class="legend-item"><span class="ch-dot proxy"></span>${t.proxyChannel}</span>
+            <span class="legend-item"><span class="ch-dot direct"></span>${t.directChannel}</span>
+          </div>
+        </div>
+        <div class="spark-wrap" data-drag-region>
+          <svg class="spark-svg" viewBox="0 0 296 44" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="gradProxy" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="12" x2="296" y2="12" stroke="var(--grid-line)" stroke-dasharray="2 3" stroke-width="1" />
+            <line x1="0" y1="28" x2="296" y2="28" stroke="var(--grid-line)" stroke-dasharray="2 3" stroke-width="1" />
+            <path d="${proxySpark.area}" fill="url(#gradProxy)" />
+            <path d="${proxySpark.line}" fill="none" stroke="var(--accent-proxy)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" />
+            ${
+              snapshot.directSupported
+                ? `<path d="${directSpark.line}" fill="none" stroke="var(--accent-direct)" stroke-width="1.4" stroke-opacity="0.92" stroke-linejoin="round" stroke-linecap="round" />`
+                : ""
+            }
+          </svg>
         </div>
       </div>
-    </div>
 
-    ${settingsHtml}
+      <div class="traffic-card">
+        <div class="traffic-header">
+          <span class="section-label" data-drag-region>${t.trafficTitle}</span>
+          <div class="traffic-tabs">
+            <button class="tab-btn ${state.trafficScope === "today" ? "active" : ""}" data-scope="today">${t.scopeToday}</button>
+            <button class="tab-btn ${state.trafficScope === "total" ? "active" : ""}" data-scope="total">${t.scopeTotal}</button>
+            <button class="tab-btn ${state.trafficScope === "session" ? "active" : ""}" data-scope="session">${t.scopeSession}</button>
+          </div>
+        </div>
+
+        <div class="traffic-table" data-drag-region>
+          <div class="traffic-row" data-drag-region>
+            <span class="traffic-ch"><span class="ch-dot proxy"></span>${t.proxyChannel}</span>
+            <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.proxy.downBytes)}</strong></span>
+            <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.proxy.upBytes)}</strong></span>
+            <span class="traffic-sum">${formatBytes(proxySum)}</span>
+          </div>
+          <div class="traffic-row" data-drag-region>
+            <span class="traffic-ch"><span class="ch-dot direct"></span>${t.directChannel}</span>
+            ${
+              snapshot.directSupported
+                ? `
+                  <span class="traffic-cell"><span class="arrow-down direct">↓</span><strong>${formatBytes(breakdown.direct.downBytes)}</strong></span>
+                  <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.direct.upBytes)}</strong></span>
+                  <span class="traffic-sum">${formatBytes(directSum)}</span>
+                `
+                : `
+                  <span class="traffic-cell">-</span>
+                  <span class="traffic-cell">-</span>
+                  <span class="traffic-sum">${t.directUnavailable}</span>
+                `
+            }
+          </div>
+          <div class="traffic-row total" data-drag-region>
+            <span class="traffic-ch"><span class="ch-dot total"></span>${t.totalChannel}</span>
+            <span class="traffic-cell"><span class="arrow-down">↓</span><strong>${formatBytes(breakdown.total.downBytes)}</strong></span>
+            <span class="traffic-cell"><span class="arrow-up">↑</span><strong>${formatBytes(breakdown.total.upBytes)}</strong></span>
+            <span class="traffic-sum">${formatBytes(totalSum)}</span>
+          </div>
+        </div>
+      </div>
+
+      ${settingsHtml}
+    </div>
   `;
 }
 
@@ -443,10 +475,11 @@ function render(): void {
   document.documentElement.dataset.theme = state.settings.theme;
   document.documentElement.lang = state.settings.language === "zh" ? "zh-CN" : "en";
   const draggableClass = state.settings.locked ? "" : "draggable";
+  const compactClass = state.settings.compactMode ? "compact" : "";
 
   appRoot.innerHTML = `
     <div class="shell">
-      <div class="card ${draggableClass}" style="opacity: ${state.settings.opacity.toFixed(2)}" data-drag-region>
+      <div class="card ${draggableClass} ${compactClass}" style="opacity: ${state.settings.opacity.toFixed(2)}" data-drag-region>
         ${state.settings.compactMode ? renderCompact() : renderExpanded()}
       </div>
     </div>
