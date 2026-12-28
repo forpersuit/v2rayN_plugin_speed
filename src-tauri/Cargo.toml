@@ -22,7 +22,7 @@ reqwest = { version = "0.12", default-features = false, features = ["charset"] }
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "handshake"] }
 futures-util = "0.3"
 notify = "8"
-libloading = "0.8"
+libloading = "0.9"
 chrono = "0.4"
 dirs = "6"
 
