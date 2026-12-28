@@ -10,6 +10,11 @@ on:
         description: "Optional existing Git tag to publish/update (e.g. v0.1.0). Leave empty for dry-run artifacts only."
         required: false
         type: string
+      include_macos:
+        description: "Also build macOS universal DMG (disabled by default on tag pushes)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -130,6 +135,7 @@ jobs:
 
   build-macos:
     name: Build macOS (universal)
+    if: github.event_name == 'workflow_dispatch' && inputs.include_macos == true
     runs-on: macos-15
     timeout-minutes: 45
     steps:

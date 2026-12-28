@@ -68,7 +68,7 @@ Build outputs:
 ## Releases & CI
 
 - **CI** (`.github/workflows/ci.yml`): Runs frontend typecheck/build and Rust unit/integration tests across Ubuntu and Windows on every push and pull request.
-- **Release** (`.github/workflows/release.yml`): Pushing a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) builds Windows (`.exe` + NSIS), Linux (`.deb` + `.AppImage`), and macOS (`.dmg`) artifacts with `SHA256SUMS.txt` and publishes a GitHub Release.
+- **Release** (`.github/workflows/release.yml`): Pushing a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) builds Windows (`.exe` + NSIS) and Linux (`.deb` + `.AppImage`) artifacts with `SHA256SUMS.txt` and publishes a GitHub Release (macOS `.dmg` is opt-in via manual `workflow_dispatch`).
 
 ## License
 
