@@ -119,7 +119,7 @@ fn set_widget_size(app: AppHandle, width: f64, height: f64) -> Result<(), String
     };
     win.set_size(LogicalSize::new(
         width.clamp(240.0, 460.0),
-        height.clamp(60.0, 520.0),
+        height.clamp(48.0, 720.0),
     ))
     .map_err(|e| e.to_string())
 }
@@ -309,7 +309,7 @@ fn position_window_initially(win: &tauri::WebviewWindow, cfg: &AppSettings) {
         let work_size = monitor.size();
         let scale = monitor.scale_factor();
         let w = (336.0 * scale) as i32;
-        let h = (308.0 * scale) as i32;
+        let h = (348.0 * scale) as i32;
         let margin_x = (24.0 * scale) as i32;
         let margin_y = (72.0 * scale) as i32;
         let x = (work_size.width as i32 - w - margin_x).max(0);

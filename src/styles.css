@@ -91,14 +91,12 @@ body,
 
 .shell {
   width: 100%;
-  height: 100%;
   padding: 6px;
 }
 
 /* Concentric radii: outer 16px = inner 10px + padding 6px */
 .card {
   width: 100%;
-  height: 100%;
   border-radius: 16px;
   background: var(--bg-card);
   box-shadow: var(--card-shadow);
@@ -286,7 +284,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 1;
 }
 
 /* Side-by-side Dual-Channel Speed Cards */
@@ -629,8 +626,8 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 100%;
-  padding: 0 12px;
+  min-height: 40px;
+  padding: 6px 12px;
 }
 
 .compact-left {

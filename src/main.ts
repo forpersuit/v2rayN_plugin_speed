@@ -94,27 +94,31 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function getTargetWindowSize(): [number, number] {
-  if (state.settings.compactMode) {
-    return [356, 52];
-  }
-  const hasNotice = state.snapshot.state !== "connected";
-  const baseH = hasNotice ? 344 : 308;
-  const extraSettingsH = state.settingsOpen ? 136 : 0;
-  return [336, baseH + extraSettingsH];
+function getTargetWindowWidth(): number {
+  return state.settings.compactMode ? 356 : 336;
 }
 
 let lastSizeKey = "";
-async function syncWindowSize(): Promise<void> {
-  const [w, h] = getTargetWindowSize();
-  const key = `${w}x${h}`;
-  if (key === lastSizeKey) return;
-  lastSizeKey = key;
-  try {
-    await invoke("set_widget_size", { width: w, height: h });
-  } catch {
-    // Ignored outside Tauri runtime
-  }
+let resizeRaf = 0;
+function syncWindowSize(): void {
+  if (resizeRaf) cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0;
+    const shell = appRoot.querySelector<HTMLElement>(".shell");
+    if (!shell) return;
+    const w = getTargetWindowWidth();
+    // Measure natural rendered height (card + 6px top/bottom shadow padding)
+    // so fonts, DPI scaling, language, notice wrapping, and settings never clip.
+    const measuredH = Math.ceil(shell.getBoundingClientRect().height);
+    const minH = state.settings.compactMode ? 52 : 240;
+    const h = Math.max(measuredH, minH);
+    const key = `${w}x${h}`;
+    if (key === lastSizeKey) return;
+    lastSizeKey = key;
+    void invoke("set_widget_size", { width: w, height: h }).catch(() => {
+      // Ignored outside Tauri runtime
+    });
+  });
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -485,7 +489,7 @@ function render(): void {
     </div>
   `;
 
-  void syncWindowSize();
+  syncWindowSize();
 }
 
 function pushSnapshot(snap: WidgetSnapshot): void {
