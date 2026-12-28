@@ -108,6 +108,10 @@ fn default_language() -> String {
     "en".to_string()
 }
 
+fn default_font_scale() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -118,6 +122,8 @@ pub struct AppSettings {
     pub theme: String,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default = "default_font_scale")]
+    pub font_scale: f32,
     pub opacity: f32,
     pub window_x: Option<i32>,
     pub window_y: Option<i32>,
@@ -132,6 +138,7 @@ impl Default for AppSettings {
             compact_mode: false,
             theme: "dark".to_string(),
             language: default_language(),
+            font_scale: default_font_scale(),
             opacity: 0.94,
             window_x: None,
             window_y: None,

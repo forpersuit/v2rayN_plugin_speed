@@ -24,6 +24,7 @@ export interface Messages {
   autoBtn: string;
   pickDirTitle: string;
   opacity: string;
+  fontSize: string;
   language: string;
   appearance: string;
   themeLight: string;
@@ -59,6 +60,7 @@ const EN: Messages = {
   autoBtn: "Auto",
   pickDirTitle: "Select v2rayN root folder (contains guiConfigs / binConfigs)",
   opacity: "Opacity",
+  fontSize: "Text Size",
   language: "Language",
   appearance: "Actions",
   themeLight: "Light",
@@ -117,6 +119,7 @@ const ZH: Messages = {
   autoBtn: "自动",
   pickDirTitle: "选择 v2rayN 根目录（含 guiConfigs / binConfigs）",
   opacity: "不透明度",
+  fontSize: "字体缩放",
   language: "语言",
   appearance: "快捷操作",
   themeLight: "浅色",

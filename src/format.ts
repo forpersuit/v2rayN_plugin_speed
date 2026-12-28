@@ -60,6 +60,7 @@ export interface AppSettings {
   compactMode: boolean;
   theme: "dark" | "light";
   language: Language;
+  fontScale: number;
   opacity: number;
   windowX: number | null;
   windowY: number | null;

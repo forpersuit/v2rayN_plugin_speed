@@ -75,6 +75,7 @@ const state: {
     compactMode: false,
     theme: "dark",
     language: "en",
+    fontScale: 1.0,
     opacity: 0.94,
     windowX: null,
     windowY: null,
@@ -101,8 +102,10 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function getTargetWindowWidth(): number {
-  return state.settings.compactMode ? 356 : 336;
+function getEffectiveScale(): number {
+  const raw = state.settings.fontScale;
+  if (!Number.isFinite(raw)) return 1.0;
+  return Math.min(Math.max(raw, 0.85), 1.35);
 }
 
 function syncWindowSize(force = false): void {
@@ -111,10 +114,11 @@ function syncWindowSize(force = false): void {
     resizeRaf = 0;
     const shell = appRoot.querySelector<HTMLElement>(".shell");
     if (!shell) return;
-    const w = getTargetWindowWidth();
-    const measuredH = Math.ceil(shell.getBoundingClientRect().height);
-    const minH = state.settings.compactMode ? 52 : 240;
-    const h = Math.max(measuredH, minH);
+    const scale = getEffectiveScale();
+    // offsetWidth / offsetHeight are always in unscaled CSS pixels across WebView2/WebKit/GTK.
+    const w = Math.ceil(shell.offsetWidth * scale);
+    const baseMinH = state.settings.compactMode ? 52 : 240;
+    const h = Math.ceil(Math.max(shell.offsetHeight, baseMinH) * scale);
     const key = `${w}x${h}`;
     if (!force && key === lastSizeKey) return;
     lastSizeKey = key;
@@ -213,6 +217,7 @@ function computeStructureKey(): string {
     settings.compactMode ? "compact" : "expanded",
     settingsOpen ? "cfg1" : "cfg0",
     settings.language,
+    getEffectiveScale().toFixed(2),
     settings.theme,
     settings.alwaysOnTop ? "top1" : "top0",
     settings.locked ? "lock1" : "lock0",
@@ -320,6 +325,22 @@ function renderExpanded(): string {
           <div class="pill-btn-group">
             <button class="mini-btn ${settings.language === "en" ? "active" : ""}" data-lang="en">EN</button>
             <button class="mini-btn ${settings.language === "zh" ? "active" : ""}" data-lang="zh">中文</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">${t.fontSize}</span>
+          <div class="pill-btn-group">
+            ${[
+              { label: "S", value: 0.9 },
+              { label: "M", value: 1.0 },
+              { label: "L", value: 1.12 },
+              { label: "XL", value: 1.25 },
+            ]
+              .map(
+                (opt) =>
+                  `<button class="mini-btn ${Math.abs(getEffectiveScale() - opt.value) < 0.03 ? "active" : ""}" data-scale="${opt.value}">${opt.label}</button>`
+              )
+              .join("")}
           </div>
         </div>
         <div class="setting-row">
@@ -628,9 +649,12 @@ function render(forceRebuild = false): void {
   renderedStructureKey = nextKey;
   const draggableClass = state.settings.locked ? "" : "draggable";
   const compactClass = state.settings.compactMode ? "compact" : "";
+  const scale = getEffectiveScale();
+  // Avoid transform at default 1.0x so text stays 1:1 pixel-crisp.
+  const scaleStyle = Math.abs(scale - 1.0) < 0.005 ? "" : `style="transform: scale(${scale.toFixed(2)})"`;
 
   appRoot.innerHTML = `
-    <div class="shell">
+    <div class="shell ${compactClass}" ${scaleStyle}>
       <div class="card ${draggableClass} ${compactClass}" style="opacity: ${state.settings.opacity.toFixed(2)}" data-drag-region>
         ${state.settings.compactMode ? renderCompact() : renderExpanded()}
       </div>
@@ -689,6 +713,15 @@ appRoot.addEventListener("click", (e) => {
     const lang = langBtn.dataset.lang as Language;
     if (lang === "en" || lang === "zh") {
       void applySettingsPatch({ language: lang });
+    }
+    return;
+  }
+
+  const scaleBtn = target.closest<HTMLButtonElement>("[data-scale]");
+  if (scaleBtn) {
+    const nextScale = Number(scaleBtn.dataset.scale);
+    if (Number.isFinite(nextScale)) {
+      void applySettingsPatch({ fontScale: nextScale });
     }
     return;
   }

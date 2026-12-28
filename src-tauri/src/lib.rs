@@ -74,6 +74,7 @@ fn update_settings(
 ) -> Result<AppSettings, String> {
     let mut sanitized = new_settings;
     sanitized.opacity = sanitized.opacity.clamp(0.55, 1.0);
+    sanitized.font_scale = sanitized.font_scale.clamp(0.85, 1.35);
     if sanitized.theme != "dark" && sanitized.theme != "light" {
         sanitized.theme = "dark".to_string();
     }
@@ -118,8 +119,8 @@ fn set_widget_size(app: AppHandle, width: f64, height: f64) -> Result<(), String
         return Ok(());
     };
     win.set_size(LogicalSize::new(
-        width.clamp(240.0, 460.0),
-        height.clamp(48.0, 720.0),
+        width.clamp(240.0, 620.0),
+        height.clamp(44.0, 920.0),
     ))
     .map_err(|e| e.to_string())
 }
