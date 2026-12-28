@@ -36,6 +36,7 @@ pub struct DbNodeSnapshot {
     pub baseline: DbTrafficBaseline,
 }
 
+type SqliteInitialize = unsafe extern "system" fn() -> c_int;
 type SqliteOpenV2 = unsafe extern "system" fn(*const c_char, *mut *mut c_void, c_int, *const c_char) -> c_int;
 type SqliteBusyTimeout = unsafe extern "system" fn(*mut c_void, c_int) -> c_int;
 type SqlitePrepareV2 = unsafe extern "system" fn(*mut c_void, *const c_char, c_int, *mut *mut c_void, *mut *const c_char) -> c_int;
@@ -69,7 +70,9 @@ static SQLITE_API: OnceLock<Result<SqliteApi, String>> = OnceLock::new();
 fn sqlite_library_candidates() -> &'static [&'static str] {
     #[cfg(target_os = "windows")]
     {
-        &["sqlite3.dll", "winsqlite3.dll"]
+        // Prefer Windows' built-in System32 winsqlite3.dll over any third-party sqlite3.dll
+        // that may exist earlier on PATH (e.g., MSYS2/Strawberry Perl/Python toolchains).
+        &["winsqlite3.dll", "sqlite3.dll"]
     }
     #[cfg(target_os = "macos")]
     {
@@ -81,59 +84,73 @@ fn sqlite_library_candidates() -> &'static [&'static str] {
     }
 }
 
+unsafe fn resolve_sqlite_api(lib: Library) -> Result<SqliteApi, String> {
+    if let Ok(init_sym) = lib.get::<SqliteInitialize>(b"sqlite3_initialize\0") {
+        let rc = (*init_sym)();
+        if rc != SQLITE_OK {
+            return Err(format!("sqlite3_initialize failed with rc={rc}"));
+        }
+    }
+
+    let open_v2: SqliteOpenV2 = *lib
+        .get(b"sqlite3_open_v2\0")
+        .map_err(|e| format!("Failed to load sqlite3_open_v2: {e}"))?;
+    let busy_timeout: SqliteBusyTimeout = *lib
+        .get(b"sqlite3_busy_timeout\0")
+        .map_err(|e| format!("Failed to load sqlite3_busy_timeout: {e}"))?;
+    let prepare_v2: SqlitePrepareV2 = *lib
+        .get(b"sqlite3_prepare_v2\0")
+        .map_err(|e| format!("Failed to load sqlite3_prepare_v2: {e}"))?;
+    let bind_text: SqliteBindText = *lib
+        .get(b"sqlite3_bind_text\0")
+        .map_err(|e| format!("Failed to load sqlite3_bind_text: {e}"))?;
+    let step: SqliteStep = *lib
+        .get(b"sqlite3_step\0")
+        .map_err(|e| format!("Failed to load sqlite3_step: {e}"))?;
+    let column_type: SqliteColumnType = *lib
+        .get(b"sqlite3_column_type\0")
+        .map_err(|e| format!("Failed to load sqlite3_column_type: {e}"))?;
+    let column_text: SqliteColumnText = *lib
+        .get(b"sqlite3_column_text\0")
+        .map_err(|e| format!("Failed to load sqlite3_column_text: {e}"))?;
+    let column_int64: SqliteColumnInt64 = *lib
+        .get(b"sqlite3_column_int64\0")
+        .map_err(|e| format!("Failed to load sqlite3_column_int64: {e}"))?;
+    let finalize: SqliteFinalize = *lib
+        .get(b"sqlite3_finalize\0")
+        .map_err(|e| format!("Failed to load sqlite3_finalize: {e}"))?;
+    let close_v2: SqliteCloseV2 = match lib.get(b"sqlite3_close_v2\0") {
+        Ok(sym) => *sym,
+        Err(_) => *lib
+            .get(b"sqlite3_close\0")
+            .map_err(|e| format!("Failed to load sqlite3_close: {e}"))?,
+    };
+    Ok(SqliteApi {
+        _lib: lib,
+        open_v2,
+        busy_timeout,
+        prepare_v2,
+        bind_text,
+        step,
+        column_type,
+        column_text,
+        column_int64,
+        finalize,
+        close_v2,
+    })
+}
+
 fn load_sqlite_api() -> Result<&'static SqliteApi, String> {
     let result = SQLITE_API.get_or_init(|| unsafe {
         let mut last_err = String::new();
         for name in sqlite_library_candidates() {
             match Library::new(name) {
-                Ok(lib) => {
-                    let open_v2: SqliteOpenV2 = *lib
-                        .get(b"sqlite3_open_v2\0")
-                        .map_err(|e| format!("Failed to load sqlite3_open_v2: {e}"))?;
-                    let busy_timeout: SqliteBusyTimeout = *lib
-                        .get(b"sqlite3_busy_timeout\0")
-                        .map_err(|e| format!("Failed to load sqlite3_busy_timeout: {e}"))?;
-                    let prepare_v2: SqlitePrepareV2 = *lib
-                        .get(b"sqlite3_prepare_v2\0")
-                        .map_err(|e| format!("Failed to load sqlite3_prepare_v2: {e}"))?;
-                    let bind_text: SqliteBindText = *lib
-                        .get(b"sqlite3_bind_text\0")
-                        .map_err(|e| format!("Failed to load sqlite3_bind_text: {e}"))?;
-                    let step: SqliteStep = *lib
-                        .get(b"sqlite3_step\0")
-                        .map_err(|e| format!("Failed to load sqlite3_step: {e}"))?;
-                    let column_type: SqliteColumnType = *lib
-                        .get(b"sqlite3_column_type\0")
-                        .map_err(|e| format!("Failed to load sqlite3_column_type: {e}"))?;
-                    let column_text: SqliteColumnText = *lib
-                        .get(b"sqlite3_column_text\0")
-                        .map_err(|e| format!("Failed to load sqlite3_column_text: {e}"))?;
-                    let column_int64: SqliteColumnInt64 = *lib
-                        .get(b"sqlite3_column_int64\0")
-                        .map_err(|e| format!("Failed to load sqlite3_column_int64: {e}"))?;
-                    let finalize: SqliteFinalize = *lib
-                        .get(b"sqlite3_finalize\0")
-                        .map_err(|e| format!("Failed to load sqlite3_finalize: {e}"))?;
-                    let close_v2: SqliteCloseV2 = match lib.get(b"sqlite3_close_v2\0") {
-                        Ok(sym) => *sym,
-                        Err(_) => *lib
-                            .get(b"sqlite3_close\0")
-                            .map_err(|e| format!("Failed to load sqlite3_close: {e}"))?,
-                    };
-                    return Ok(SqliteApi {
-                        _lib: lib,
-                        open_v2,
-                        busy_timeout,
-                        prepare_v2,
-                        bind_text,
-                        step,
-                        column_type,
-                        column_text,
-                        column_int64,
-                        finalize,
-                        close_v2,
-                    });
-                }
+                Ok(lib) => match resolve_sqlite_api(lib) {
+                    Ok(api) => return Ok(api),
+                    Err(e) => {
+                        last_err = format!("{name}: {e}");
+                    }
+                },
                 Err(e) => {
                     last_err = format!("{name}: {e}");
                 }
