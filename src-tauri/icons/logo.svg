@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <!-- Left wing of V: vivid royal cobalt blue -->
+    <linearGradient id="vLeft" x1="20" y1="26" x2="128" y2="234" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6" />
+      <stop offset="55%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+
+    <!-- Right wing of V: bright electric sky-to-cobalt gradient -->
+    <linearGradient id="vRight" x1="236" y1="26" x2="120" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="50%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#1E40AF" />
+    </linearGradient>
+
+    <!-- Subtle origami fold shadow at the apex seam -->
+    <linearGradient id="foldShadow" x1="128" y1="168" x2="104" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.0" />
+    </linearGradient>
+
+    <!-- Crisp edge highlight along inner right wing -->
+    <linearGradient id="innerRim" x1="196" y1="26" x2="132" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0" />
+    </linearGradient>
+
+    <!-- Center S glyph: luminous azure-blue matching V while staying distinct -->
+    <linearGradient id="sGrad" x1="104" y1="30" x2="154" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="48%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <!-- Clean minimal elevation shadow for both dark & light desktops -->
+    <filter id="drop" x="-10%" y="-10%" width="120%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.2" />
+    </filter>
+  </defs>
+
+  <g filter="url(#drop)">
+    <!-- Outer V silhouette: wide balanced trough & symmetric apex at x=128 -->
+    <!-- Left wing -->
+    <path
+      d="M 14 38
+         C 11 31 16 26 23 26
+         L 56 26
+         C 61 26 65 29 67 34
+         L 128 178
+         L 140 226
+         C 137 233 133 236 128 236
+         C 122 236 116 232 113 224
+         L 14 38 Z"
+      fill="url(#vLeft)"
+    />
+
+    <!-- Origami seam shadow -->
+    <path
+      d="M 96 192
+         L 128 178
+         L 116 220
+         L 96 192 Z"
+      fill="url(#foldShadow)"
+    />
+
+    <!-- Right wing: overlaps cleanly onto exact same apex (128, 236) -->
+    <path
+      d="M 189 34
+         C 191 29 195 26 200 26
+         L 233 26
+         C 240 26 245 31 242 38
+         L 143 224
+         C 140 232 134 236 128 236
+         C 123 236 118 233 115 227
+         L 103 204
+         L 128 178
+         L 189 34 Z"
+      fill="url(#vRight)"
+    />
+
+    <!-- Subtle specular bevel along inner edge of right wing -->
+    <path
+      d="M 193 34
+         C 195 29 198 26 201 26
+         L 208 26
+         L 136 186
+         L 128 178
+         L 193 34 Z"
+      fill="url(#innerRim)"
+    />
+
+    <!-- Sleek speed-styled 'S' centered cleanly in the V trough with even negative space -->
+    <g transform="translate(128, 72) skewX(-5) scale(0.86) translate(-128, -81)">
+      <path
+        d="M 155 46
+           L 147 59
+           C 142 56 136 54 129 54
+           C 120 54 115 57.5 115 62.5
+           C 115 67 119 70 130 72.5
+           L 138 74.5
+           C 152 78 160 85.5 160 98
+           C 160 114 146 125 126 125
+           C 113 125 103 121 95 114
+           L 104 100.5
+           C 110 105.5 118 108.5 126.5 108.5
+           C 136.5 108.5 142 104.5 142 99.5
+           C 142 94.5 137.5 91.5 126.5 89
+           L 118.5 87
+           C 105.5 83.8 97.5 76.5 97.5 64
+           C 97.5 49 111 38 130 38
+           C 141 38 149 41 155 46 Z"
+        fill="url(#sGrad)"
+      />
+    </g>
+  </g>
+</svg>
