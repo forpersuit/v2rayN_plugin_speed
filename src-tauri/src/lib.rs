@@ -11,13 +11,49 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WindowEvent, Wry};
 use tokio::sync::{mpsc, watch};
+
+pub struct TrayHandles {
+    toggle: MenuItem<Wry>,
+    always_on_top: CheckMenuItem<Wry>,
+    locked: CheckMenuItem<Wry>,
+    compact: CheckMenuItem<Wry>,
+    reset_session: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+impl TrayHandles {
+    fn sync_language_and_checks(&self, cfg: &AppSettings) {
+        let zh = cfg.language == "zh";
+        let _ = self
+            .toggle
+            .set_text(if zh { "显示 / 隐藏悬浮窗" } else { "Show / Hide Widget" });
+        let _ = self
+            .always_on_top
+            .set_text(if zh { "窗口置顶" } else { "Always on Top" });
+        let _ = self
+            .locked
+            .set_text(if zh { "锁定位置" } else { "Lock Position" });
+        let _ = self
+            .compact
+            .set_text(if zh { "紧凑模式" } else { "Compact Mode" });
+        let _ = self
+            .reset_session
+            .set_text(if zh { "重置本次会话统计" } else { "Reset Session Traffic" });
+        let _ = self.quit.set_text(if zh { "退出" } else { "Quit" });
+
+        let _ = self.always_on_top.set_checked(cfg.always_on_top);
+        let _ = self.locked.set_checked(cfg.locked);
+        let _ = self.compact.set_checked(cfg.compact_mode);
+    }
+}
 
 pub struct SharedState {
     pub settings: Mutex<AppSettings>,
     pub snapshot_rx: watch::Receiver<WidgetSnapshot>,
     pub cmd_tx: mpsc::UnboundedSender<ProviderCommand>,
+    pub tray: Mutex<Option<TrayHandles>>,
 }
 
 #[tauri::command]
@@ -41,6 +77,9 @@ fn update_settings(
     if sanitized.theme != "dark" && sanitized.theme != "light" {
         sanitized.theme = "dark".to_string();
     }
+    if sanitized.language != "en" && sanitized.language != "zh" {
+        sanitized.language = "en".to_string();
+    }
     if let Some(ref dir) = sanitized.v2rayn_data_dir {
         if dir.trim().is_empty() {
             sanitized.v2rayn_data_dir = None;
@@ -59,6 +98,9 @@ fn update_settings(
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.set_always_on_top(sanitized.always_on_top);
     }
+    if let Some(ref tray) = *state.tray.lock().unwrap() {
+        tray.sync_language_and_checks(&sanitized);
+    }
 
     if prev.v2rayn_data_dir != sanitized.v2rayn_data_dir {
         let _ = state.cmd_tx.send(ProviderCommand::SetDataDir(
@@ -75,8 +117,11 @@ fn set_widget_size(app: AppHandle, width: f64, height: f64) -> Result<(), String
     let Some(win) = app.get_webview_window("main") else {
         return Ok(());
     };
-    win.set_size(LogicalSize::new(width.clamp(220.0, 420.0), height.clamp(56.0, 440.0)))
-        .map_err(|e| e.to_string())
+    win.set_size(LogicalSize::new(
+        width.clamp(240.0, 460.0),
+        height.clamp(60.0, 520.0),
+    ))
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -105,12 +150,19 @@ fn toggle_window_visibility(app: &AppHandle) {
     }
 }
 
-fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
-    let toggle_item = MenuItem::with_id(app, "toggle", "显示 / 隐藏悬浮窗", true, None::<&str>)?;
+fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<TrayHandles> {
+    let zh = initial.language == "zh";
+    let toggle_item = MenuItem::with_id(
+        app,
+        "toggle",
+        if zh { "显示 / 隐藏悬浮窗" } else { "Show / Hide Widget" },
+        true,
+        None::<&str>,
+    )?;
     let top_item = CheckMenuItem::with_id(
         app,
         "always_on_top",
-        "窗口置顶",
+        if zh { "窗口置顶" } else { "Always on Top" },
         true,
         initial.always_on_top,
         None::<&str>,
@@ -118,7 +170,7 @@ fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let lock_item = CheckMenuItem::with_id(
         app,
         "locked",
-        "锁定位置",
+        if zh { "锁定位置" } else { "Lock Position" },
         true,
         initial.locked,
         None::<&str>,
@@ -126,15 +178,27 @@ fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let compact_item = CheckMenuItem::with_id(
         app,
         "compact",
-        "紧凑模式",
+        if zh { "紧凑模式" } else { "Compact Mode" },
         true,
         initial.compact_mode,
         None::<&str>,
     )?;
     let sep1 = PredefinedMenuItem::separator(app)?;
-    let reset_item = MenuItem::with_id(app, "reset_session", "重置本次会话统计", true, None::<&str>)?;
+    let reset_item = MenuItem::with_id(
+        app,
+        "reset_session",
+        if zh { "重置本次会话统计" } else { "Reset Session Traffic" },
+        true,
+        None::<&str>,
+    )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(
+        app,
+        "quit",
+        if zh { "退出" } else { "Quit" },
+        true,
+        None::<&str>,
+    )?;
 
     let menu = Menu::with_items(
         app,
@@ -167,6 +231,9 @@ fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     if let Some(win) = app.get_webview_window("main") {
                         let _ = win.set_always_on_top(updated.always_on_top);
                     }
+                    if let Some(ref tray) = *state.tray.lock().unwrap() {
+                        tray.sync_language_and_checks(&updated);
+                    }
                     let _ = app.emit("settings://changed", &updated);
                 }
             }
@@ -178,6 +245,9 @@ fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         s.clone()
                     };
                     let _ = settings::save_settings(&updated);
+                    if let Some(ref tray) = *state.tray.lock().unwrap() {
+                        tray.sync_language_and_checks(&updated);
+                    }
                     let _ = app.emit("settings://changed", &updated);
                 }
             }
@@ -189,6 +259,9 @@ fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         s.clone()
                     };
                     let _ = settings::save_settings(&updated);
+                    if let Some(ref tray) = *state.tray.lock().unwrap() {
+                        tray.sync_language_and_checks(&updated);
+                    }
                     let _ = app.emit("settings://changed", &updated);
                 }
             }
@@ -216,7 +289,14 @@ fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
-    Ok(())
+    Ok(TrayHandles {
+        toggle: toggle_item,
+        always_on_top: top_item,
+        locked: lock_item,
+        compact: compact_item,
+        reset_session: reset_item,
+        quit: quit_item,
+    })
 }
 
 fn position_window_initially(win: &tauri::WebviewWindow, cfg: &AppSettings) {
@@ -225,12 +305,11 @@ fn position_window_initially(win: &tauri::WebviewWindow, cfg: &AppSettings) {
         return;
     }
 
-    // Default placement: bottom-right corner above taskbar with comfortable margin.
     if let Ok(Some(monitor)) = win.current_monitor() {
         let work_size = monitor.size();
         let scale = monitor.scale_factor();
-        let w = (288.0 * scale) as i32;
-        let h = (176.0 * scale) as i32;
+        let w = (316.0 * scale) as i32;
+        let h = (256.0 * scale) as i32;
         let margin_x = (24.0 * scale) as i32;
         let margin_y = (72.0 * scale) as i32;
         let x = (work_size.width as i32 - w - margin_x).max(0);
@@ -254,6 +333,7 @@ pub fn run() {
             settings: Mutex::new(initial_settings.clone()),
             snapshot_rx,
             cmd_tx,
+            tray: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
@@ -272,7 +352,6 @@ pub fn run() {
                 let _ = win.set_always_on_top(initial_settings.always_on_top);
                 position_window_initially(&win, &initial_settings);
 
-                // Persist position when user moves the floating widget.
                 let move_handle = handle.clone();
                 win.on_window_event(move |event| {
                     if let WindowEvent::Moved(pos) = event {
@@ -289,9 +368,12 @@ pub fn run() {
                 });
             }
 
-            let _ = setup_tray(&handle, &initial_settings);
+            if let Ok(handles) = setup_tray(&handle, &initial_settings) {
+                if let Some(state) = handle.try_state::<SharedState>() {
+                    *state.tray.lock().unwrap() = Some(handles);
+                }
+            }
 
-            // Start passive v2rayN provider on Tauri's async runtime.
             let provider: Box<dyn DataProvider> = Box::new(V2rayNPassiveProvider::new(provider_dir));
             tauri::async_runtime::spawn(async move {
                 let _worker = provider.start(snapshot_tx, cmd_rx);

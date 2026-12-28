@@ -1,3 +1,5 @@
+import type { Language } from "./i18n";
+
 export type CollectorState =
   | "connected"
   | "waiting_for_core"
@@ -21,20 +23,30 @@ export interface SpeedMetrics {
   directDownBps: number;
 }
 
+export interface ChannelTraffic {
+  upBytes: number;
+  downBytes: number;
+}
+
+export interface TrafficBreakdown {
+  proxy: ChannelTraffic;
+  direct: ChannelTraffic;
+  total: ChannelTraffic;
+}
+
 export interface TrafficStats {
-  todayUpBytes: number;
-  todayDownBytes: number;
-  totalUpBytes: number;
-  totalDownBytes: number;
-  sessionUpBytes: number;
-  sessionDownBytes: number;
+  today: TrafficBreakdown;
+  total: TrafficBreakdown;
+  session: TrafficBreakdown;
 }
 
 export interface WidgetSnapshot {
   state: CollectorState;
-  message: string;
+  messageCode: string;
+  messageDetail: string | null;
   dataDir: string | null;
   monitorEndpoint: string | null;
+  directSupported: boolean;
   node: NodeInfo | null;
   speed: SpeedMetrics;
   traffic: TrafficStats;
@@ -47,6 +59,7 @@ export interface AppSettings {
   locked: boolean;
   compactMode: boolean;
   theme: "dark" | "light";
+  language: Language;
   opacity: number;
   windowX: number | null;
   windowY: number | null;
@@ -95,10 +108,17 @@ export function formatSpeed(bps: number): string {
   return `${num} ${unit}`;
 }
 
+export function formatCompactSpeed(bps: number): string {
+  const { num, unit } = formatBytesParts(bps);
+  const shortUnit = unit === "B" ? "B" : unit[0];
+  return `${num}${shortUnit}/s`;
+}
+
 export function buildSparklinePath(
   samples: number[],
   width: number,
   height: number,
+  maxOverride?: number,
   padding = 2
 ): { line: string; area: string } {
   if (samples.length < 2) {
@@ -109,14 +129,13 @@ export function buildSparklinePath(
     };
   }
 
-  const maxVal = Math.max(...samples, 1024); // Minimum 1 KB/s scale to keep flatline calm
+  const maxVal = Math.max(maxOverride ?? 0, ...samples, 1024);
   const usableH = Math.max(height - padding * 2, 1);
   const stepX = width / (samples.length - 1);
 
   const pts = samples.map((v, i) => {
     const x = i * stepX;
     const ratio = Math.min(Math.max(v / maxVal, 0), 1);
-    // Use sqrt compression so medium speeds stay visible alongside burst peaks
     const y = padding + usableH * (1 - Math.sqrt(ratio));
     return [x, y] as const;
   });

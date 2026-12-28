@@ -1,11 +1,14 @@
 :root {
-  --bg-card: rgba(15, 20, 30, 0.92);
-  --bg-tile: rgba(255, 255, 255, 0.045);
+  --bg-card: rgba(15, 20, 30, 0.93);
+  --bg-tile: rgba(255, 255, 255, 0.042);
+  --bg-tile-total: rgba(56, 189, 248, 0.075);
   --bg-tile-hover: rgba(255, 255, 255, 0.085);
-  --bg-pill: rgba(255, 255, 255, 0.08);
+  --bg-pill: rgba(255, 255, 255, 0.09);
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
+  --accent-proxy: #38bdf8;
+  --accent-direct: #f59e0b;
   --accent-up: #34d399;
   --accent-down: #38bdf8;
   --accent-warn: #fbbf24;
@@ -15,27 +18,30 @@
     0 10px 26px -8px rgba(0, 0, 0, 0.62),
     0 2px 6px rgba(0, 0, 0, 0.4);
   --tile-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
-  --divider: rgba(255, 255, 255, 0.07);
+  --divider: rgba(255, 255, 255, 0.075);
 }
 
 [data-theme="light"] {
-  --bg-card: rgba(250, 252, 255, 0.94);
+  --bg-card: rgba(250, 252, 255, 0.95);
   --bg-tile: rgba(15, 23, 42, 0.04);
+  --bg-tile-total: rgba(2, 132, 199, 0.075);
   --bg-tile-hover: rgba(15, 23, 42, 0.08);
-  --bg-pill: rgba(15, 23, 42, 0.065);
+  --bg-pill: rgba(15, 23, 42, 0.07);
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #64748b;
+  --accent-proxy: #0284c7;
+  --accent-direct: #d97706;
   --accent-up: #059669;
   --accent-down: #0284c7;
   --accent-warn: #d97706;
   --accent-err: #dc2626;
   --card-shadow:
-    0 0 0 1px rgba(15, 23, 42, 0.08) inset,
+    0 0 0 1px rgba(15, 23, 42, 0.085) inset,
     0 10px 24px -8px rgba(15, 23, 42, 0.22),
     0 2px 6px rgba(15, 23, 42, 0.1);
   --tile-shadow: 0 0 0 1px rgba(15, 23, 42, 0.055) inset;
-  --divider: rgba(15, 23, 42, 0.08);
+  --divider: rgba(15, 23, 42, 0.085);
 }
 
 * {
@@ -96,7 +102,7 @@ body,
   cursor: grabbing;
 }
 
-/* Header: Status Dot + Node Name + Quick Actions */
+/* Header */
 .header {
   display: flex;
   align-items: center;
@@ -176,7 +182,6 @@ body,
   transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), background-color 140ms ease, color 140ms ease;
 }
 
-/* Extended hit area for compact floating icon buttons without visual bloat */
 .icon-btn::after {
   content: "";
   position: absolute;
@@ -193,7 +198,7 @@ body,
 }
 
 .icon-btn.active {
-  color: var(--accent-down);
+  color: var(--accent-proxy);
   background: rgba(56, 189, 248, 0.14);
 }
 
@@ -203,63 +208,90 @@ body,
   stroke-width: 2;
 }
 
-/* Speed Hero Grid */
-.speed-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+/* Dual-Channel Speed Cards */
+.channels-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
-.speed-tile {
+.channel-row {
   border-radius: 8px;
   background: var(--bg-tile);
   box-shadow: var(--tile-shadow);
   padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.speed-label {
-  display: flex;
+  display: grid;
+  grid-template-columns: 54px 1fr 1fr;
   align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--text-secondary);
+  gap: 6px;
 }
 
-.arrow-up {
-  color: var(--accent-up);
+.channel-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.arrow-down {
-  color: var(--accent-down);
+.channel-bar {
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
-.speed-val {
+.channel-bar.proxy {
+  background: var(--accent-proxy);
+}
+
+.channel-bar.direct {
+  background: var(--accent-direct);
+}
+
+.channel-speed {
   display: flex;
   align-items: baseline;
+  justify-content: flex-end;
   gap: 3px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  white-space: nowrap;
 }
 
 .speed-num {
-  font-size: 16px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
 }
 
 .speed-unit {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
-/* Mini sparkline */
+.speed-na {
+  grid-column: 2 / span 2;
+  text-align: right;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.arrow-up {
+  color: var(--accent-up);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.arrow-down {
+  color: var(--accent-down);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Mini dual-channel sparkline */
 .spark-wrap {
   height: 18px;
   width: 100%;
@@ -275,16 +307,28 @@ body,
   display: block;
 }
 
-/* Traffic Footer */
-.traffic-bar {
+/* Traffic Breakdown Section */
+.traffic-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+
+.traffic-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding-top: 5px;
-  border-top: 1px solid var(--divider);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
+}
+
+.traffic-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .traffic-tabs {
@@ -317,26 +361,83 @@ body,
   color: var(--text-primary);
 }
 
-.traffic-nums {
+.traffic-table {
   display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic-row {
+  display: grid;
+  grid-template-columns: 48px 1fr 1fr 56px;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 6px;
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 
-.traffic-nums span {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.traffic-nums strong {
+.traffic-row.total {
+  background: var(--bg-tile-total);
   color: var(--text-primary);
   font-weight: 600;
 }
 
-/* Notice banner when disconnected or unconfigured */
+.traffic-ch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ch-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ch-dot.proxy {
+  background: var(--accent-proxy);
+}
+
+.ch-dot.direct {
+  background: var(--accent-direct);
+}
+
+.ch-dot.total {
+  background: var(--text-primary);
+}
+
+.traffic-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.traffic-cell strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.traffic-sum {
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.traffic-row:not(.total) .traffic-sum {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Notice banner */
 .notice-banner {
   border-radius: 8px;
   background: rgba(251, 191, 36, 0.12);
@@ -374,37 +475,42 @@ body,
   transform: scale(0.96);
 }
 
-/* Compact Mode (Single-bar floating capsule) */
-.compact-row {
+/* Compact Mode (Dual-channel mini bar) */
+.compact-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  height: 100%;
+}
+
+.compact-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.compact-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 100%;
-}
-
-.compact-left {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-
-.compact-speeds {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 10.5px;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
-.compact-speed-item {
+.compact-ch {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+}
+
+.compact-ch strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 /* Settings Drawer */
@@ -435,7 +541,7 @@ body,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 145px;
+  max-width: 132px;
   direction: rtl;
   text-align: left;
 }
@@ -455,7 +561,7 @@ body,
   background: var(--bg-pill);
   color: var(--text-primary);
   cursor: pointer;
-  transition: transform 130ms cubic-bezier(0.2, 0, 0, 1), background-color 140ms ease;
+  transition: transform 130ms cubic-bezier(0.2, 0, 0, 1), background-color 140ms ease, color 140ms ease;
 }
 
 .mini-btn:hover {
@@ -466,12 +572,18 @@ body,
   transform: scale(0.96);
 }
 
+.mini-btn.active {
+  background: rgba(56, 189, 248, 0.2);
+  color: var(--accent-proxy);
+  font-weight: 600;
+}
+
 .mini-btn.danger {
   color: var(--accent-err);
 }
 
 .opacity-slider {
-  width: 96px;
-  accent-color: var(--accent-down);
+  width: 100px;
+  accent-color: var(--accent-proxy);
   cursor: pointer;
 }

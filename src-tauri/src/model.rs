@@ -32,22 +32,55 @@ pub struct SpeedMetrics {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ChannelTraffic {
+    pub up_bytes: u64,
+    pub down_bytes: u64,
+}
+
+impl ChannelTraffic {
+    pub fn add_pair(a: Self, b: Self) -> Self {
+        Self {
+            up_bytes: a.up_bytes.saturating_add(b.up_bytes),
+            down_bytes: a.down_bytes.saturating_add(b.down_bytes),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficBreakdown {
+    pub proxy: ChannelTraffic,
+    pub direct: ChannelTraffic,
+    pub total: ChannelTraffic,
+}
+
+impl TrafficBreakdown {
+    pub fn from_channels(proxy: ChannelTraffic, direct: ChannelTraffic) -> Self {
+        Self {
+            proxy,
+            direct,
+            total: ChannelTraffic::add_pair(proxy, direct),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TrafficStats {
-    pub today_up_bytes: u64,
-    pub today_down_bytes: u64,
-    pub total_up_bytes: u64,
-    pub total_down_bytes: u64,
-    pub session_up_bytes: u64,
-    pub session_down_bytes: u64,
+    pub today: TrafficBreakdown,
+    pub total: TrafficBreakdown,
+    pub session: TrafficBreakdown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetSnapshot {
     pub state: CollectorState,
-    pub message: String,
+    pub message_code: String,
+    pub message_detail: Option<String>,
     pub data_dir: Option<String>,
     pub monitor_endpoint: Option<String>,
+    pub direct_supported: bool,
     pub node: Option<NodeInfo>,
     pub speed: SpeedMetrics,
     pub traffic: TrafficStats,
@@ -58,15 +91,21 @@ impl WidgetSnapshot {
     pub fn initial() -> Self {
         Self {
             state: CollectorState::WaitingForCore,
-            message: "正在初始化 v2rayN 监控…".to_string(),
+            message_code: "initializing".to_string(),
+            message_detail: None,
             data_dir: None,
             monitor_endpoint: None,
+            direct_supported: true,
             node: None,
             speed: SpeedMetrics::default(),
             traffic: TrafficStats::default(),
             updated_at_ms: now_ms(),
         }
     }
+}
+
+fn default_language() -> String {
+    "en".to_string()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +116,8 @@ pub struct AppSettings {
     pub locked: bool,
     pub compact_mode: bool,
     pub theme: String,
+    #[serde(default = "default_language")]
+    pub language: String,
     pub opacity: f32,
     pub window_x: Option<i32>,
     pub window_y: Option<i32>,
@@ -90,6 +131,7 @@ impl Default for AppSettings {
             locked: false,
             compact_mode: false,
             theme: "dark".to_string(),
+            language: default_language(),
             opacity: 0.94,
             window_x: None,
             window_y: None,
