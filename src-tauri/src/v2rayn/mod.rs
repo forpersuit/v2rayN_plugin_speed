@@ -621,7 +621,6 @@ fn spawn_clash_ws_worker(
 mod integration_tests {
     use super::*;
     use std::fs;
-    use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
     use tempfile::tempdir;
@@ -654,16 +653,7 @@ mod integration_tests {
              INSERT INTO ServerStatItem VALUES ('{index_id}', 10, 20, 4, 8, {today_ticks});"
         );
         let db_path = gui_dir.join("guiNDB.db");
-        let status = Command::new("python3")
-            .args([
-                "-c",
-                "import sqlite3, sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit(); c.close()",
-                db_path.to_str().unwrap(),
-                &sql,
-            ])
-            .status()
-            .unwrap();
-        assert!(status.success());
+        crate::v2rayn::sqlite::seed_test_db(&db_path, &sql);
 
         dir
     }

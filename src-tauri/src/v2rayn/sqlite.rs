@@ -9,6 +9,10 @@ use std::sync::OnceLock;
 const SQLITE_OK: c_int = 0;
 const SQLITE_ROW: c_int = 100;
 const SQLITE_OPEN_READONLY: c_int = 0x0000_0001;
+#[cfg(test)]
+const SQLITE_OPEN_READWRITE: c_int = 0x0000_0002;
+#[cfg(test)]
+const SQLITE_OPEN_CREATE: c_int = 0x0000_0004;
 const SQLITE_OPEN_NOMUTEX: c_int = 0x0000_8000;
 const SQLITE_NULL: c_int = 5;
 
@@ -340,9 +344,54 @@ pub fn query_db_file(
 }
 
 #[cfg(test)]
+pub fn seed_test_db(db_path: &Path, sql: &str) {
+    type SqliteExec = unsafe extern "system" fn(
+        *mut c_void,
+        *const c_char,
+        *const c_void,
+        *mut c_void,
+        *mut *mut c_char,
+    ) -> c_int;
+    type SqliteFree = unsafe extern "system" fn(*mut c_void);
+
+    let api = load_sqlite_api().expect("system SQLite library available");
+    let c_path = CString::new(db_path.to_str().expect("utf8 db path")).unwrap();
+    let c_sql = CString::new(sql).unwrap();
+
+    unsafe {
+        let exec: SqliteExec = *api._lib.get(b"sqlite3_exec\0").expect("sqlite3_exec");
+        let free: SqliteFree = *api._lib.get(b"sqlite3_free\0").expect("sqlite3_free");
+
+        let mut db: *mut c_void = ptr::null_mut();
+        let rc = (api.open_v2)(
+            c_path.as_ptr(),
+            &mut db,
+            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX,
+            ptr::null(),
+        );
+        assert_eq!(rc, SQLITE_OK, "sqlite3_open_v2 failed with rc={rc}");
+        assert!(!db.is_null());
+
+        let mut err_ptr: *mut c_char = ptr::null_mut();
+        let exec_rc = exec(db, c_sql.as_ptr(), ptr::null(), ptr::null_mut(), &mut err_ptr);
+        if exec_rc != SQLITE_OK {
+            let msg = if !err_ptr.is_null() {
+                let s = CStr::from_ptr(err_ptr).to_string_lossy().into_owned();
+                free(err_ptr as *mut c_void);
+                s
+            } else {
+                format!("rc={exec_rc}")
+            };
+            (api.close_v2)(db);
+            panic!("sqlite3_exec failed: {msg}");
+        }
+        (api.close_v2)(db);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
     use tempfile::tempdir;
 
     #[test]
@@ -376,16 +425,7 @@ mod tests {
              INSERT INTO ServerStatItem VALUES ('n2', 200, 800, 30, 90, {yesterday_ticks});"
         );
 
-        let status = Command::new("python3")
-            .args([
-                "-c",
-                "import sqlite3, sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit(); c.close()",
-                db_path.to_str().unwrap(),
-                &sql,
-            ])
-            .status()
-            .expect("python3 sqlite3 available in test environment");
-        assert!(status.success());
+        seed_test_db(&db_path, &sql);
 
         // Same day: TodayUp/TodayDown preserved and scaled from KB to Bytes
         let snap1 = query_db_file(&db_path, "n1", today_ticks).unwrap();
