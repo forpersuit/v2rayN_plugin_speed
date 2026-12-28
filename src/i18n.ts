@@ -19,6 +19,7 @@ export interface Messages {
   expandView: string;
   settings: string;
   dataDir: string;
+  dataDirTip: string;
   autoDetect: string;
   browse: string;
   autoBtn: string;
@@ -54,7 +55,8 @@ const EN: Messages = {
   compactMode: "Compact mode",
   expandView: "Expand view",
   settings: "Settings",
-  dataDir: "Data Dir",
+  dataDir: "v2rayN Dir",
+  dataDirTip: "Select the v2rayN installation or data folder containing guiConfigs/ and binConfigs/. Leave on Auto to detect automatically.",
   autoDetect: "Auto-detect",
   browse: "Browse",
   autoBtn: "Auto",
@@ -113,7 +115,8 @@ const ZH: Messages = {
   compactMode: "紧凑模式",
   expandView: "展开视图",
   settings: "设置",
-  dataDir: "数据目录",
+  dataDir: "v2rayN 目录",
+  dataDirTip: "请选择包含 guiConfigs/ 和 binConfigs/ 的 v2rayN 安装或数据目录；点击「自动」可恢复自动探测。",
   autoDetect: "自动探测",
   browse: "选择",
   autoBtn: "自动",

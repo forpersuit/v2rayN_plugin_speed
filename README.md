@@ -1,5 +1,9 @@
 # v2rayN Speed Widget
 
+[![CI](https://github.com/forpersuit/v2rayN_plugin_speed/actions/workflows/ci.yml/badge.svg)](https://github.com/forpersuit/v2rayN_plugin_speed/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/forpersuit/v2rayN_plugin_speed?include_prereleases)](https://github.com/forpersuit/v2rayN_plugin_speed/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A lightweight cross-platform desktop floating widget (Tauri v2 + Rust) that displays live telemetry from [v2rayN](https://github.com/2dust/v2rayN):
 
 - **Dual-channel real-time speed**: Separate **Proxy** and **Direct** upload/download throughput with a dual-line sparkline chart (Xray/v2fly exposes native split counters; sing-box/mihomo Clash `/traffic` reports proxy/mixed traffic and explicitly marks Direct as unavailable).
@@ -60,3 +64,12 @@ pnpm tauri:build:win:nsis
 Build outputs:
 - Standalone portable `.exe`: `src-tauri/target/x86_64-pc-windows-msvc/release/v2rayn-speed-widget.exe`
 - Optional NSIS installer: `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`
+
+## Releases & CI
+
+- **CI** (`.github/workflows/ci.yml`): Runs frontend typecheck/build and Rust unit/integration tests across Ubuntu and Windows on every push and pull request.
+- **Release** (`.github/workflows/release.yml`): Pushing a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) builds Windows (`.exe` + NSIS), Linux (`.deb` + `.AppImage`), and macOS (`.dmg`) artifacts with `SHA256SUMS.txt` and publishes a GitHub Release.
+
+## License
+
+Released under the [MIT License](LICENSE).

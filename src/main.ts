@@ -344,10 +344,10 @@ function renderExpanded(): string {
           </div>
         </div>
         <div class="setting-row">
-          <span class="setting-label">${t.dataDir}</span>
+          <span class="setting-label has-tip" title="${escapeHtml(t.dataDirTip)}">${t.dataDir}</span>
           <div class="pill-btn-group">
-            <span class="dir-value" id="dir-value" title="${escapeHtml(snapshot.dataDir || t.autoDetect)}">${escapeHtml(snapshot.dataDir || t.autoDetect)}</span>
-            <button class="mini-btn" data-action="pick-dir">${t.browse}</button>
+            <span class="dir-value" id="dir-value" title="${escapeHtml(`${snapshot.dataDir || t.autoDetect}\n${t.dataDirTip}`)}">${escapeHtml(snapshot.dataDir || t.autoDetect)}</span>
+            <button class="mini-btn" data-action="pick-dir" title="${escapeHtml(t.dataDirTip)}">${t.browse}</button>
             ${
               settings.v2raynDataDir
                 ? `<button class="mini-btn" data-action="auto-dir">${t.autoBtn}</button>`
@@ -630,7 +630,10 @@ function patchTelemetryInPlace(): void {
     const label = snapshot.dataDir || t.autoDetect;
     if (dirEl.textContent !== label) {
       dirEl.textContent = label;
-      dirEl.title = label;
+    }
+    const nextTitle = `${label}\n${t.dataDirTip}`;
+    if (dirEl.title !== nextTitle) {
+      dirEl.title = nextTitle;
     }
   }
 }
