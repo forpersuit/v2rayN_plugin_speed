@@ -1,6 +1,6 @@
 [package]
 name = "v2rayn-speed-widget"
-version = "0.1.0"
+version = "0.1.1"
 description = "Cross-platform lightweight desktop speed and traffic monitor widget for v2rayN"
 authors = ["forpersuit"]
 edition = "2021"
